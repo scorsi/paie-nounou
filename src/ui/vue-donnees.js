@@ -43,7 +43,9 @@ export function rendre(app) {
     (donnees.modifieLe ? ", dernière modification le " + dateFr(donnees.modifieLe.slice(0, 10)) : "") + ".</p>" +
     '<div class="barre"><button type="button" data-action="exporter">Exporter toutes les données (JSON)</button>' +
     '<button type="button" data-action="importer">Importer un fichier…</button>' +
-    '<input type="file" id="fichier-import" accept=".json,application/json" hidden></div></div>' +
+    '<input type="file" id="fichier-import" accept=".json,application/json" hidden></div>' +
+    '<p class="aide">Importer une sauvegarde remplace toutes les données. Importer un complément d\'historique ajoute seulement des mois : ' +
+    "ni les paramètres ni les mois déjà présents ne sont modifiés.</p></div>" +
     '<div class="carte"><h2>Export pour Excel</h2><p>Détail jour par jour et totaux de ' + titreMois(annee, mois).toLowerCase() + ", au format CSV.</p>" +
     '<div class="barre"><button type="button" data-action="csv">Exporter le mois affiché (CSV)</button></div></div>' +
     '<div class="carte"><h2>Tout effacer</h2><p>Efface les données enregistrées dans ce navigateur et revient aux valeurs d\'origine. ' +

@@ -27,9 +27,12 @@ export const CONTRAT = {
  *   pasAuDela : supplément par quart d'heure au-delà du dernier palier (0 = aucun)
  */
 
-// De juin à novembre 2026 : moins de 9 h 3,40 €, de 9 h à 10 h 3,92 €, 10 h et plus 4,35 €.
+// Jusqu'en octobre 2026 : 3,40 € par jour d'accueil, quelle que soit la durée.
+const GRILLE_FORFAITAIRE = { depuis: "2026-01-01", forfait: 3.4, paliers: [], pasAuDela: 0 };
+
+// En novembre 2026 : moins de 9 h 3,40 €, de 9 h à 10 h 3,92 €, 10 h et plus 4,35 €.
 const GRILLE_PAR_PALIERS = {
-  depuis: "2026-06-01",
+  depuis: "2026-11-01",
   forfait: 3.4,
   paliers: [{ minutes: 540, montant: 3.92 }, { minutes: 600, montant: 4.35 }],
   pasAuDela: 0,
@@ -44,7 +47,7 @@ for (let k = 0; k <= 18; k++) {
 const GRILLE_AU_QUART_HEURE = { depuis: "2026-12-01", forfait: 3.4, paliers: PALIERS_QUART_HEURE, pasAuDela: 0.11 };
 
 export const INDEMNITES = {
-  grillesEntretien: [GRILLE_PAR_PALIERS, GRILLE_AU_QUART_HEURE],
+  grillesEntretien: [GRILLE_FORFAITAIRE, GRILLE_PAR_PALIERS, GRILLE_AU_QUART_HEURE],
   repas: 0, // euros par jour d'accueil (0 = repas fournis par les parents)
   gouter: 0, // euros par jour d'accueil
   km: 0, // euros par kilomètre

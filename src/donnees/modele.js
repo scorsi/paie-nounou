@@ -63,7 +63,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /*
  * Les premières versions n'avaient qu'une grille d'entretien, sans date
  * (indemnites.entretien). Elle devient la grille en vigueur depuis décembre 2026,
- * précédée de la grille par paliers fournie avec l'outil. Dans l'instantané d'un
+ * précédée des grilles antérieures fournies avec l'outil. Dans l'instantané d'un
  * mois validé, elle reste seule : c'est celle qui a servi au calcul.
  */
 function migrerEntretien(parametres, instantane) {
@@ -73,7 +73,7 @@ function migrerEntretien(parametres, instantane) {
   if (!Array.isArray(ind.grillesEntretien) && estObjet(ancienne) && Array.isArray(ancienne.paliers)) {
     ind.grillesEntretien = instantane
       ? [{ ...ancienne, depuis: "2000-01-01" }]
-      : [copie(INDEMNITES.grillesEntretien[0]), { ...ancienne, depuis: "2026-12-01" }];
+      : [...copie(INDEMNITES.grillesEntretien.slice(0, -1)), { ...ancienne, depuis: "2026-12-01" }];
   }
   delete ind.entretien;
 }
@@ -137,4 +137,45 @@ export function normaliser(contenu) {
       "le résultat d'un mois validé est illisible");
   });
   return donnees;
+}
+
+/*
+ * Complément d'historique : un fichier { complement: true, jours, mois } apporte
+ * des mois entiers (en général validés, avec les paramètres de leur époque) à
+ * ajouter aux données en place. Les paramètres courants ne sont pas touchés, et
+ * un mois qui existe déjà n'est jamais remplacé.
+ * Renvoie les nouvelles données, les mois ajoutés et les mois ignorés.
+ */
+export function fusionner(donnees, complement) {
+  exiger(estObjet(complement) && complement.complement === true, "ce n'est pas un complément d'historique");
+  const apport = normaliser({ version: complement.version, parametres: {}, jours: complement.jours, mois: complement.mois });
+  const resultat = copie(donnees);
+  const moisDe = (d) => new Set([...Object.keys(d.mois), ...Object.keys(d.jours).map((date) => date.slice(0, 7))]);
+  const presents = moisDe(donnees);
+  const ajoutes = [], ignores = [];
+
+  [...moisDe(apport)].sort().forEach((cle) => {
+    exiger(/^\d{4}-\d{2}$/.test(cle), "un mois du complément est mal nommé");
+    if (presents.has(cle)) {
+      ignores.push(cle);
+      return;
+    }
+    ajoutes.push(cle);
+    Object.keys(apport.jours).forEach((date) => {
+      if (date.slice(0, 7) === cle) resultat.jours[date] = apport.jours[date];
+    });
+    const mois = apport.mois[cle];
+    if (!mois) return;
+    // Un mois validé venu d'ailleurs n'a pas forcément les identités : on reprend celles en place.
+    if (mois.valide) {
+      ["employeur", "salarie", "enfant"].forEach((bloc) => {
+        Object.keys(donnees.parametres[bloc]).forEach((champ) => {
+          const valeur = mois.valide.parametres[bloc][champ];
+          if (champ !== "tauxPas" && (valeur === "" || valeur === undefined)) mois.valide.parametres[bloc][champ] = donnees.parametres[bloc][champ];
+        });
+      });
+    }
+    resultat.mois[cle] = mois;
+  });
+  return { donnees: resultat, ajoutes, ignores };
 }

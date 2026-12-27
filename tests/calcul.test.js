@@ -8,7 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as C from "../src/calcul/index.js";
-import { nouvellesDonnees, normaliser, parametresParDefaut } from "../src/donnees/modele.js";
+import { fusionner, nouvellesDonnees, normaliser, parametresParDefaut } from "../src/donnees/modele.js";
 import { periodes } from "../src/ui/format.js";
 
 const egal = (obtenu, attendu, quoi) => assert.equal(obtenu, attendu, quoi);
@@ -112,9 +112,16 @@ test("grille d'entretien au quart d'heure (depuis décembre 2026)", () => {
   egal(C.indemniteEntretien(765, e), 561, "12 h 45, au-delà de la grille");
 });
 
-test("grille d'entretien par paliers (de juin à novembre 2026)", () => {
+test("grille d'entretien forfaitaire (jusqu'en octobre 2026)", () => {
+  const e = C.grilleEntretien(parametresParDefaut().indemnites, "2026-10-31");
+  egal(e.depuis, "2026-01-01");
+  egal(C.indemniteEntretien(360, e), 340, "6 h");
+  egal(C.indemniteEntretien(615, e), 340, "10 h 15 : même montant");
+});
+
+test("grille d'entretien par paliers (novembre 2026)", () => {
   const e = C.grilleEntretien(parametresParDefaut().indemnites, "2026-11-30");
-  egal(e.depuis, "2026-06-01");
+  egal(e.depuis, "2026-11-01");
   egal(C.indemniteEntretien(450, e), 340, "7 h 30");
   egal(C.indemniteEntretien(525, e), 340, "8 h 45 : moins de 9 h");
   egal(C.indemniteEntretien(540, e), 392, "9 h");
@@ -126,7 +133,8 @@ test("grille d'entretien par paliers (de juin à novembre 2026)", () => {
 test("la grille suit la date du jour : novembre par paliers, décembre au quart d'heure", () => {
   egal(jour("2026-11-30", { depart: "18:45" }).entretien, 340, "8 h 45 en novembre");
   egal(jour("2026-12-01", { depart: "18:45" }).entretien, 385, "8 h 45 en décembre");
-  const avant = C.calculerMois(donnees(), 2026, 5);
+  egal(jour("2026-10-30", { depart: "19:15" }).entretien, 340, "9 h 15 en octobre : forfait");
+  const avant = C.calculerMois(donnees(), 2025, 12);
   assert.match(avant.alertes.join(" "), /Aucune grille d'entretien n'est en vigueur/, "mois antérieur à la première grille");
 });
 
@@ -212,7 +220,7 @@ test("mois avec 20 heures complémentaires et 1 heure déduite : octobre 2026", 
   egal(r.pajemploi.heuresNormales, 151, "heures normales");
   egal(r.pajemploi.heuresComplementaires, 21, "Pajemploi : total du mois arrondi à l'heure supérieure");
   egal(r.pajemploi.joursActivite, 22, "jours d'activité : une heure déduite ne retire pas un jour");
-  egal(r.indemnites.entretien, 12 * 340 + 10 * 392, "entretien : grille par paliers d'octobre");
+  egal(r.indemnites.entretien, 22 * 340, "entretien : forfait par jour en octobre");
   egal(r.impot, Math.round(r.netImposable * 0.05), "prélèvement à la source");
   egal(r.netAPayer, r.netDeclare + r.indemnites.total + r.exoneration - r.impot, "net à payer");
   egal(r.netSocial, r.netDeclare + r.exoneration, "montant net social");
@@ -564,9 +572,9 @@ test("un fichier ancien est complété, un fichier invalide est refusé", () => 
   const migre = normaliser({ parametres: { indemnites: { entretien: grilleAncienne, repas: 0 } }, jours: {},
     mois: { "2027-01": { valide: { le: "2027-02-01", parametres: { indemnites: { entretien: grilleAncienne } }, resultat: C.calculerMois(donnees(), 2027, 1) } } } });
   const grilles = migre.parametres.indemnites.grillesEntretien;
-  egal(grilles.length, 2, "deux grilles après migration");
-  egal(grilles[0].depuis + " " + grilles[0].forfait, "2026-06-01 3.4", "la grille par paliers fournie avec l'outil");
-  egal(grilles[1].depuis + " " + grilles[1].forfait, "2026-12-01 3.41", "l'ancienne grille, avec ses montants, depuis décembre 2026");
+  egal(grilles.length, 3, "trois grilles après migration");
+  egal(grilles.map((g) => g.depuis).join(" "), "2026-01-01 2026-11-01 2026-12-01", "les deux grilles antérieures fournies avec l'outil, puis l'ancienne");
+  egal(grilles[2].forfait, 3.41, "l'ancienne grille garde ses montants");
   egal(migre.parametres.indemnites.entretien, undefined, "l'ancien champ disparaît");
   egal(migre.mois["2027-01"].valide.parametres.indemnites.grillesEntretien.length, 1, "un mois validé garde la seule grille qui a servi");
 
@@ -578,6 +586,41 @@ test("un fichier ancien est complété, un fichier invalide est refusé", () => 
   assert.throws(() => normaliser({ parametres: {}, jours: [] }), /jours saisis/);
   assert.throws(() => normaliser({ parametres: { indemnites: { grillesEntretien: [{ paliers: [] }] } } }), /grille d'entretien n'a pas de date/);
   assert.throws(() => normaliser({ parametres: {}, mois: { "2026-12": { valide: { parametres: null } } } }), /mois validé/);
+});
+
+test("complément d'historique : des mois s'ajoutent, rien d'existant n'est modifié", () => {
+  // Données en place : paramètres personnalisés, novembre saisi.
+  const enPlace = donnees((x) => {
+    x.parametres.employeur.nom = "MARTIN Claire";
+    x.parametres.salarie.nom = "DURAND Sophie";
+    x.jours["2026-11-03"] = { depart: "18:00" };
+  });
+  // Historique : septembre validé avec le contrat de l'époque (6 h par jour), et novembre.
+  const ancien = donnees((x) => {
+    for (let j = 1; j <= 5; j++) x.parametres.contrat.planning[j] = { debut: "11:00", fin: "17:00" };
+    x.parametres.salarie.tauxPas = 4;
+    x.jours["2026-09-01"] = { depart: "18:00" };
+    x.jours["2026-11-04"] = { depart: "19:00" };
+  });
+  ancien.mois["2026-09"] = { valide: C.instantaneMois(ancien, 2026, 9, "2026-10-05") };
+  const complement = { complement: true, version: 1, jours: ancien.jours, mois: ancien.mois };
+
+  const f = fusionner(enPlace, complement);
+  assert.deepEqual([f.ajoutes, f.ignores], [["2026-09"], ["2026-11"]], "septembre ajouté, novembre déjà présent");
+  egal(f.donnees.jours["2026-09-01"].depart, "18:00", "jours de septembre ajoutés");
+  egal(f.donnees.jours["2026-11-04"], undefined, "novembre n'est pas complété");
+  egal(f.donnees.jours["2026-11-03"].depart, "18:00", "ni modifié");
+  egal(f.donnees.parametres.contrat.planning[1].debut, "10:00", "les paramètres courants ne bougent pas");
+  egal(enPlace.mois["2026-09"], undefined, "les données d'origine ne sont pas modifiées");
+
+  const septembre = C.calculerMois(f.donnees, 2026, 9);
+  egal(septembre.valide, true, "septembre reste validé");
+  egal(septembre.mensualisation.hebdoMin, 1800, "avec son contrat de 30 h");
+  egal(septembre.parametres.salarie.nom, "DURAND Sophie", "les identités vides sont reprises des données en place");
+  egal(septembre.parametres.salarie.tauxPas, 4, "mais pas le taux de prélèvement, propre au mois");
+
+  assert.throws(() => fusionner(enPlace, { jours: {}, mois: {} }), /complément d'historique/);
+  assert.throws(() => fusionner(enPlace, { complement: true, version: 9, jours: {}, mois: {} }), /version plus récente/);
 });
 
 test("un statut inconnu dans les données est ignoré", () => {

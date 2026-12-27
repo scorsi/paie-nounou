@@ -1,7 +1,8 @@
 // Point d'entrée : état de l'application, navigation, enregistrement.
 
 import { cleMois, heureDe, minutesDe } from "./calcul/index.js";
-import { nouvellesDonnees, normaliser } from "./donnees/modele.js";
+import { fusionner, nouvellesDonnees, normaliser } from "./donnees/modele.js";
+import { titreMois } from "./ui/format.js";
 import * as stockage from "./donnees/stockage.js";
 import { h } from "./ui/format.js";
 import * as vueMois from "./ui/vue-mois.js";
@@ -316,11 +317,33 @@ async function toutEffacer() {
   rendre();
 }
 
+// Complément d'historique : des mois entiers s'ajoutent aux données en place.
+function ajouterHistorique(complement) {
+  const { donnees, ajoutes, ignores } = fusionner(etat.donnees, complement);
+  const nommer = (cles) => cles.map((cle) => titreMois(+cle.slice(0, 4), +cle.slice(5)).toLowerCase()).join(", ");
+  if (!ajoutes.length) {
+    alert("Rien à ajouter : tous les mois de ce fichier existent déjà (" + nommer(ignores) + ").");
+    return;
+  }
+  const question = "Ajouter " + ajoutes.length + " mois d'historique aux données actuelles ?\n" + nommer(ajoutes) +
+    "\n\nLes paramètres et les autres mois ne sont pas modifiés." +
+    (ignores.length ? "\nDéjà présents, laissés tels quels : " + nommer(ignores) + "." : "");
+  if (!confirm(question)) return;
+  etat.donnees = donnees;
+  sauver();
+  rendre();
+}
+
 // Import manuel : rien n'est remplacé tant que le fichier n'a pas été contrôlé en entier.
 function importer(texte) {
   let contenu;
   try {
-    contenu = normaliser(JSON.parse(texte));
+    const brut = JSON.parse(texte);
+    if (brut && brut.complement === true) {
+      ajouterHistorique(brut);
+      return;
+    }
+    contenu = normaliser(brut);
   } catch (erreur) {
     alert("Import impossible : " + (erreur instanceof SyntaxError ? "ce n'est pas un fichier JSON valide." : erreur.message) + "\nLes données actuelles sont conservées.");
     return;

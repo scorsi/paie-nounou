@@ -176,6 +176,7 @@ test("écran Bulletin", () => {
   assert.match(a.tous(".b-note")[2].textContent, /^Les heures d'un férié chômé/);
   assert.match(bulletin, /Cumul imposable de l'année fiscale 2027 au 12\/01\/2027612,40 €/);
   assert.ok(!a.texte(".b-signature").includes("abattement") && a.texte(".b-encadre").includes("abattement fiscal"), "l'abattement fiscal a quitté le bloc signature");
+  assert.match(a.texte(".b-encadre"), /journées de 8 h et plus : \d+$/, "seul le nombre de journées de 8 h et plus est indiqué");
   assert.equal(a.tous(".b-signatures div").length, 2, "deux emplacements de signature");
   assert.match(bulletin, /Salaire brut corrigé URSSAF/);
   assert.match(bulletin, /période du 01\/12\/2026 au 31\/12\/2026 inclus — payé le 05\/01\/2027/);
@@ -205,24 +206,24 @@ test("écran Paramètres : contrat, grille d'entretien, barèmes", () => {
   const paliers = a.tous('[data-palier][data-champ="montant"]').length;
   a.cliquer('[data-action="ajouter-palier"]');
   const grilles = () => a.sauve().parametres.indemnites.grillesEntretien;
-  assert.equal(a.un("[data-choix-grille]").value, "1", "la grille affichée est celle du mois consulté (décembre)");
-  assert.equal(grilles()[1].paliers[paliers].montant, 5.61);
+  assert.equal(a.un("[data-choix-grille]").value, "2", "la grille affichée est celle du mois consulté (décembre)");
+  assert.equal(grilles()[2].paliers[paliers].montant, 5.61);
   a.cliquer(a.tous('[data-action="supprimer-palier"]')[paliers]);
-  assert.equal(grilles()[1].paliers.length, paliers);
-  assert.equal(grilles()[0].paliers.length, 2, "la grille de novembre n'est pas touchée");
+  assert.equal(grilles()[2].paliers.length, paliers);
+  assert.equal(grilles()[1].paliers.length, 2, "la grille de novembre n'est pas touchée");
 
   // Nouvelle grille pour 2027, copiée de celle affichée puis modifiée
   a.un("#date-grille").value = "2027-01-01";
   a.cliquer('[data-action="nouvelle-grille"]');
   a.changer('[data-grille="forfait"]', "3.5");
-  assert.equal(grilles().length, 3);
-  assert.deepEqual([grilles()[2].depuis, grilles()[2].forfait, grilles()[1].forfait], ["2027-01-01", 3.5, 3.4]);
-  a.changer("[data-choix-grille]", "0");
+  assert.equal(grilles().length, 4);
+  assert.deepEqual([grilles()[3].depuis, grilles()[3].forfait, grilles()[2].forfait], ["2027-01-01", 3.5, 3.4]);
+  a.changer("[data-choix-grille]", "1");
   assert.equal(a.tous('[data-palier][data-champ="montant"]').length, 2, "grille par paliers : 9 h et 10 h");
   a.changer('[data-palier="0"][data-champ="montant"]', "3.95");
-  assert.equal(grilles()[0].paliers[0].montant, 3.95);
+  assert.equal(grilles()[1].paliers[0].montant, 3.95);
   a.cliquer('[data-action="supprimer-grille"]');
-  assert.deepEqual(grilles().map((g) => g.depuis), ["2026-12-01", "2027-01-01"]);
+  assert.deepEqual(grilles().map((g) => g.depuis), ["2026-01-01", "2026-12-01", "2027-01-01"]);
 
   a.un("#date-bareme").value = "2027-01-01";
   a.cliquer('[data-action="nouveau-bareme"]');
@@ -314,6 +315,24 @@ test("import : un fichier invalide est refusé et les données sont conservées"
   a.cliquer('nav [data-vue="mois"]');
   assert.equal(a.un(jour("2026-12-01", "depart")).value, "17:00");
   assert.deepEqual(a.erreurs, []);
+});
+
+test("import d'un complément d'historique : les mois s'ajoutent aux données en place", async () => {
+  const a = ouvrir("#mois/2026-12");
+  a.changer(jour("2026-12-01", "depart"), "19:00");
+  a.cliquer('nav [data-vue="donnees"]');
+  const complement = { complement: true, version: 1, jours: { "2026-09-01": { depart: "18:00" }, "2026-12-02": { depart: "20:00" } }, mois: { "2026-09": { ajustements: { acompte: 20 } } } };
+  let question = "";
+  a.w.confirm = (texte) => { question = texte; return true; };
+  await importer(a, JSON.stringify(complement));
+  assert.match(question, /Ajouter 1 mois d'historique.*\nseptembre 2026/);
+  assert.match(question, /Déjà présents, laissés tels quels : décembre 2026/);
+  assert.equal(a.sauve().jours["2026-09-01"].depart, "18:00", "septembre ajouté");
+  assert.equal(a.sauve().mois["2026-09"].ajustements.acompte, 20);
+  assert.equal(a.sauve().jours["2026-12-01"].depart, "19:00", "décembre conservé");
+  assert.equal(a.sauve().jours["2026-12-02"], undefined, "et non complété");
+  await importer(a, JSON.stringify(complement));
+  assert.match(a.erreurs.join(" "), /Rien à ajouter/, "un second import ne change rien");
 });
 
 test("import : la confirmation est demandée même si seuls les paramètres ont été modifiés", async () => {

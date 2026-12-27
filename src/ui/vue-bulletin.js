@@ -158,8 +158,7 @@ function blocPied(r, cp) {
     rang("Pris", jours(cp.n1.pris), jours(cp.enCours.pris)) +
     rang("Reste à prendre", jours(cp.n1.reste), jours(cp.enCours.reste)) +
     "</tbody></table>" +
-    '<p class="b-encadre"><b>Pour le calcul de l\'abattement fiscal</b> — journées de 8 h et plus : ' + t.jours8h +
-    " · heures des journées de moins de 8 h : " + heures(t.heuresMoins8hMin) + "</p></div>" +
+    '<p class="b-encadre"><b>Pour le calcul de l\'abattement fiscal</b> — journées de 8 h et plus : ' + t.jours8h + "</p></div>" +
     '<div class="b-signature"><p>Fait à : ' + h(p.employeur.ville) + "<br>Le : " + dateFr(a.datePaiement) + "<br>Mode de règlement : " + h(p.contrat.modeReglement) + "</p>" +
     '<div class="b-signatures"><div>Signature de l\'employeur</div><div>Signature de la salariée</div></div>' +
     '<p class="b-note">Signatures non obligatoires.</p></div></div>';

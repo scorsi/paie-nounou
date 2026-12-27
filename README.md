@@ -37,6 +37,8 @@ Un mois se déroule ainsi :
   À l'ouverture, l'outil compare le fichier et le navigateur et garde la version la plus récente. Il n'écrit jamais dans le fichier s'il n'a pas pu le lire, si son contenu est illisible, ou si rien ne permet de dire quelle version est la plus récente : dans ce dernier cas il pose la question.
 - **Par export et import manuels** du même fichier, pour Firefox et Safari qui ne savent pas écrire directement dans un fichier.
 
+**Ajouter un historique.** « Importer un fichier » accepte aussi un complément d'historique : un fichier `{ "complement": true, "jours": …, "mois": … }` dont les mois s'ajoutent aux données en place. Les paramètres ne sont pas touchés et un mois déjà présent n'est jamais remplacé. C'est le moyen de reprendre d'anciens bulletins : chaque mois y est validé avec les paramètres de son époque (horaires, taux horaire, grille d'entretien), ce qui permet de garder des mois calculés sous un contrat différent de l'actuel.
+
 L'écran « Données » exporte aussi le détail d'un mois en CSV, lisible par Excel. Un fichier importé est contrôlé en entier avant de remplacer quoi que ce soit ; s'il est invalide, les données en place sont conservées.
 
 ## Modifier l'outil
@@ -112,11 +114,12 @@ Une **semaine à cheval sur deux mois** est soldée dans le mois où elle se ter
 
 ### Les grilles d'indemnité d'entretien
 
-Les grilles sont datées, comme les barèmes : chacune s'applique à partir de sa date d'effet, jusqu'à la suivante. Un mois ancien garde ainsi la grille de son époque. Deux grilles sont fournies :
+Les grilles sont datées, comme les barèmes : chacune s'applique à partir de sa date d'effet, jusqu'à la suivante. Un mois ancien garde ainsi la grille de son époque. Trois grilles sont fournies :
 
 | Période | Grille |
 |---|---|
-| Du 1er juin au 30 novembre 2026 | Par paliers : moins de 9 h 3,40 €, de 9 h à 10 h 3,92 €, 10 h et plus 4,35 €. |
+| Jusqu'au 31 octobre 2026 inclus | Forfaitaire : 3,40 € par jour d'accueil, quelle que soit la durée. |
+| Du 1er au 30 novembre 2026 inclus | Par paliers : moins de 9 h 3,40 €, de 9 h à 10 h 3,92 €, 10 h et plus 4,35 €. |
 | Depuis le 1er décembre 2026 | Au quart d'heure : moins de 8 h 3,40 €, 8 h 3,52 €, puis + 0,11 € par quart d'heure. |
 
 Une grille se définit par un montant sous le premier palier, des paliers (« à partir de telle durée de présence »), et un supplément par quart d'heure au-delà du dernier palier, nul pour une grille par paliers. Elles se modifient dans « Paramètres > Grilles d'indemnité d'entretien » ; pour un changement de montants, créer une nouvelle grille à la date du changement.
