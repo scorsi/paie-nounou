@@ -6,16 +6,13 @@
 const JOURNEE = { debut: "10:00", fin: "17:00" };
 
 export const CONTRAT = {
-  type: "CDI", // "CDI" ou "CDD"
   dateDebut: "", // "AAAA-MM-JJ", vide = non renseignée
-  dateFin: "",
   tauxHoraireBrut: 4.4803, // euros par heure
 
   // Horaires prévus au contrat. 1 = lundi … 7 = dimanche, null = jour non prévu.
   planning: { 1: JOURNEE, 2: JOURNEE, 3: JOURNEE, 4: JOURNEE, 5: JOURNEE, 6: null, 7: null },
 
-  arrondiTravailMinutes: 60, // 60 = toute heure de travail entamée est due ; 15 = au quart d'heure
-  seuilHeuresMajorees: 45, // heures par semaine au-delà desquelles les heures sont majorées
+  seuilHeuresMajorees: 45, // heures par semaine ; la majoration commence à l'heure suivante (la 46e)
   tauxMajoration: 10, // % de majoration au-delà du seuil
   tauxMajorationComplementaires: 0, // % de majoration entre le contrat et le seuil
   majorationFerie: 10, // % pour un jour férié travaillé (le 1er mai est toujours à 100 %)

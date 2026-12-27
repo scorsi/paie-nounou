@@ -7,12 +7,13 @@ import { calculerJours, entretienMinimum } from "./jour.js";
 import { calculerCotisations, coefficientNet, fiscalPajemploi } from "./cotisations.js";
 
 const jourMois = (date) => date.slice(8) + "/" + date.slice(5, 7);
+const enEuros = (c) => (c / 100).toFixed(2).replace(".", ",") + " €";
 
 function totaliser(jours, bareme, alertes) {
   const t = {
-    joursAccueil: 0, joursAbsenceDeduite: 0, presenceMin: 0, travailMin: 0,
+    joursAccueil: 0, joursPrevus: 0, joursDeduits: 0, presenceMin: 0, travailMin: 0, payeMin: 0,
     complementairesMin: 0, majoreesMin: 0, deduitMin: 0, theoriqueMin: 0,
-    entretien: 0, repas: 0, gouter: 0, km: 0, kmNombre: 0, majorationFerie: 0,
+    entretien: 0, repas: 0, gouter: 0, km: 0, kmNombre: 0, nbRepas: 0, nbGouters: 0, majorationFerie: 0,
     jours8h: 0, heuresMoins8hMin: 0, conges: [], paliersEntretien: [],
   };
   const parMontant = {};
@@ -21,7 +22,11 @@ function totaliser(jours, bareme, alertes) {
   jours.forEach((j) => {
     t.theoriqueMin += j.prevuMin;
     t.deduitMin += j.deduitMin;
-    if (j.statut === STATUTS.ABSENCE_DEDUITE || (j.statut === STATUTS.HORS_CONTRAT && j.prevuMin > 0)) t.joursAbsenceDeduite++;
+    t.payeMin += j.payeMin;
+    if (j.prevuMin > 0) {
+      t.joursPrevus++;
+      if (j.deduitMin >= j.prevuMin) t.joursDeduits++; // journée entière non rémunérée
+    }
     if (j.statut === STATUTS.CONGE_PAYE) t.conges.push(j.date);
     if (j.anomalie) alertes.push(jourMois(j.date) + " : " + j.anomalie + ".");
     if (j.statut !== STATUTS.ACCUEIL) return;
@@ -36,6 +41,8 @@ function totaliser(jours, bareme, alertes) {
     t.gouter += j.gouter;
     t.km += j.km;
     t.kmNombre += j.kmNombre;
+    if (j.repas) t.nbRepas++;
+    if (j.gouter) t.nbGouters++;
     t.majorationFerie += j.majorationFerie;
     // Repères pour l'abattement fiscal des assistants maternels
     if (j.presenceMin >= 480) t.jours8h++;
@@ -52,68 +59,68 @@ function totaliser(jours, bareme, alertes) {
 
   t.paliersEntretien = Object.values(parMontant).sort((a, b) => a.montant - b.montant);
   if (entretienInsuffisant) {
-    alertes.push("L'indemnité d'entretien du " + jourMois(entretienInsuffisant.date) +
-      " est inférieure au minimum conventionnel (90 % du minimum garanti pour 9 h, au prorata).");
+    const j = entretienInsuffisant;
+    alertes.push("Indemnité d'entretien du " + jourMois(j.date) + " : " + enEuros(j.entretien) + " pour " +
+      Math.floor(j.presenceMin / 60) + " h " + String(j.presenceMin % 60).padStart(2, "0") + " de présence, sous le minimum conventionnel de " +
+      enEuros(entretienMinimum(j.presenceMin, bareme.minimumGaranti)) + ".");
   }
   return t;
 }
 
-// Indemnité de précarité : 10 % du brut total du contrat, versée le dernier mois d'un CDD.
-// Elle se calcule avant l'indemnité de congés payés du dernier mois (règle Urssaf).
-function indemnitePrecarite(donnees, annee, mois, contrat, brutDuMois) {
+export function calculerMois(donnees, annee, mois) {
   const cle = cleMois(annee, mois);
-  if (contrat.type !== "CDD" || !contrat.dateFin || contrat.dateFin.slice(0, 7) !== cle) return 0;
-  let total = brutDuMois;
-  if (contrat.dateDebut) {
-    let a = +contrat.dateDebut.slice(0, 4), m = +contrat.dateDebut.slice(5, 7), garde = 0;
-    while (cleMois(a, m) < cle && garde++ < 600) {
-      total += calculerMois(donnees, a, m, { sansPrecarite: true }).remuneration.brut;
-      m++;
-      if (m > 12) {
-        m = 1;
-        a++;
-      }
-    }
-  }
-  return Math.round(total / 10);
-}
+  const enregistrement = (donnees.mois && donnees.mois[cle]) || {};
 
-export function calculerMois(donnees, annee, mois, options = {}) {
-  const cle = cleMois(annee, mois);
+  // Un mois validé n'est plus recalculé : on rend le résultat figé à la validation.
+  const fige = enregistrement.valide;
+  if (fige && fige.resultat) {
+    return { ...fige.resultat, valide: true, parametres: fige.parametres, bareme: fige.parametres.baremes[0] };
+  }
+
   const params = parametresPour(donnees, cle);
   const contrat = params.contrat;
   const debut = iso(annee, mois, 1);
   const fin = iso(annee, mois, joursDansMois(annee, mois));
-  const enregistrement = (donnees.mois && donnees.mois[cle]) || {};
   const aj = enregistrement.ajustements || {};
   const alertes = [];
 
   let bareme = baremePour(params.baremes, debut);
   if (!bareme) {
     alertes.push("Aucun barème de cotisations n'est défini.");
-    bareme = { pmss: 0, assietteCsg: 98.25, tauxReductionHeuresSup: 0, cotisations: [] };
+    bareme = { depuis: debut, pmss: 0, assietteCsg: 98.25, tauxReductionHeuresSup: 0, cotisations: [] };
+  } else if (bareme.depuis > debut) {
+    alertes.push("Aucun barème n'est en vigueur à cette date : celui du " + jourMois(bareme.depuis) + "/" + bareme.depuis.slice(0, 4) + " est appliqué.");
   }
 
   const mens = mensualisation(contrat);
-  const jours = calculerJours(donnees, debut, fin);
+  const seuil = Number(contrat.seuilHeuresMajorees) || 45;
+  if (mens.hebdoMin > seuil * 60) {
+    alertes.push("Le contrat prévoit plus de " + seuil + " h par semaine : la majoration des heures prévues au-delà n'est pas calculée.");
+  }
+
+  const { jours, reportMajoreesMin } = calculerJours(donnees, debut, fin);
   const t = totaliser(jours, bareme, alertes);
 
   // ---- rémunération brute
   const base = mens.salaire;
   const complementaires = montantMinutes(t.complementairesMin, mens.taux10k, contrat.tauxMajorationComplementaires);
   const majorees = montantMinutes(t.majoreesMin, mens.taux10k, contrat.tauxMajoration);
+  // Supplément de majoration pour des heures du mois précédent, payées alors au taux normal
+  const majorationReport = Math.round((reportMajoreesMin * mens.taux10k * (Number(contrat.tauxMajoration) || 0)) / 600000);
   // Retenue pour absence : salaire mensualisé × heures d'absence / heures qui auraient dû être travaillées dans le mois
   const retenue = t.theoriqueMin > 0 ? Math.round((base * Math.min(t.deduitMin, t.theoriqueMin)) / t.theoriqueMin) : 0;
   const regularisation = centimes(aj.regularisation);
   const congesPayes = centimes(aj.congesPayes);
-  const brutSansPrecarite = base + complementaires + majorees + t.majorationFerie - retenue + regularisation + congesPayes;
-  const precarite = options.sansPrecarite ? 0 : indemnitePrecarite(donnees, annee, mois, contrat, brutSansPrecarite - congesPayes);
-  const brut = brutSansPrecarite + precarite;
+  const brut = base + complementaires + majorees + majorationReport + t.majorationFerie - retenue + regularisation + congesPayes;
 
   if (bareme.salaireHoraireMinimum && contrat.tauxHoraireBrut < bareme.salaireHoraireMinimum) {
-    alertes.push("Le taux horaire brut est inférieur au minimum conventionnel (" + bareme.salaireHoraireMinimum + " €).");
+    alertes.push("Le taux horaire brut est inférieur au minimum conventionnel (" + enEuros(centimes(bareme.salaireHoraireMinimum)) + ").");
   }
-  if (brut < 0) alertes.push("Le salaire brut du mois est négatif : vérifier les heures à déduire et la régularisation.");
+  const bloquant = brut < 0;
+  if (bloquant) alertes.push("Le salaire brut du mois est négatif : vérifier les heures à déduire et la régularisation. Le mois ne peut pas être validé.");
+  if (bareme.pmss && brut > centimes(bareme.pmss)) {
+    alertes.push("Le brut dépasse le plafond de la Sécurité sociale : les cotisations de la tranche 2 ne sont pas calculées.");
+  }
 
   const cotisations = calculerCotisations(brut, bareme);
   const netDeclare = brut - cotisations.totalSalarie;
@@ -121,16 +128,19 @@ export function calculerMois(donnees, annee, mois, options = {}) {
   // ---- valeurs à déclarer à Pajemploi
   const coef = coefficientNet(bareme);
   const tauxNet = Math.round((mens.taux10k * coef) / 100); // centimes par heure
-  const brutHeuresSup = complementaires + majorees;
+  const brutHeuresSup = complementaires + majorees + majorationReport;
   // Heures normales : rémunération hors heures en plus ÷ taux horaire, à l'entier le plus proche
-  const heuresNormales = mens.taux10k > 0 ? Math.round((Math.max(0, brut - brutHeuresSup - precarite) * 100) / mens.taux10k) : 0;
-  const heuresComplementaires = Math.round(t.complementairesMin / 60);
-  const heuresMajorees = Math.round(t.majoreesMin / 60);
-  // Jours d'activité : jours mensualisés, arrondis au-dessus, moins les jours entiers d'absence déduite
-  const joursActivite = Math.max(0, Math.ceil(mens.joursMensuels - 1e-9) - t.joursAbsenceDeduite);
+  const heuresNormales = mens.taux10k > 0 ? Math.round((Math.max(0, brut - brutHeuresSup) * 100) / mens.taux10k) : 0;
+  // Pajemploi n'accepte que des heures entières : le total du mois est arrondi à l'heure supérieure.
+  // C'est le seul arrondi d'heures ; la paie, elle, se fait au quart d'heure.
+  const heuresComplementaires = Math.ceil(t.complementairesMin / 60);
+  const heuresMajorees = Math.ceil(t.majoreesMin / 60);
+  // Jours d'activité : jours mensualisés, réduits au prorata des journées entières non rémunérées
+  const joursMensualises = Math.ceil(mens.joursMensuels - 1e-9);
+  const joursActivite = t.joursPrevus ? Math.round((joursMensualises * (t.joursPrevus - t.joursDeduits)) / t.joursPrevus) : 0;
 
   const fiscal = fiscalPajemploi({
-    brut: brut - precarite,
+    brut,
     netDeclare,
     csgNonDeductible: cotisations.csgNonDeductible,
     heuresNormales,
@@ -157,7 +167,8 @@ export function calculerMois(donnees, annee, mois, options = {}) {
 
   return {
     annee, mois, cle, debut, fin,
-    valide: !!enregistrement.valide,
+    valide: false,
+    bloquant,
     parametres: params,
     bareme,
     ajustements: aj,
@@ -165,8 +176,8 @@ export function calculerMois(donnees, annee, mois, options = {}) {
     totaux: t,
     mensualisation: mens,
     remuneration: {
-      base, complementaires, majorees, majorationFerie: t.majorationFerie,
-      retenue, regularisation, congesPayes, precarite, brut,
+      base, complementaires, majorees, majorationReport, reportMajoreesMin, majorationFerie: t.majorationFerie,
+      retenue, regularisation, congesPayes, brut,
       tauxComplementaires10k: Math.round((mens.taux10k * (100 + (Number(contrat.tauxMajorationComplementaires) || 0))) / 100),
       tauxMajorees10k: Math.round((mens.taux10k * (100 + (Number(contrat.tauxMajoration) || 0))) / 100),
     },
@@ -174,7 +185,7 @@ export function calculerMois(donnees, annee, mois, options = {}) {
     netDeclare,
     indemnites: {
       entretien: t.entretien, paliersEntretien: t.paliersEntretien,
-      repas: t.repas, gouter: t.gouter, km: t.km, kmNombre: t.kmNombre,
+      repas: t.repas, gouter: t.gouter, km: t.km, kmNombre: t.kmNombre, nbRepas: t.nbRepas, nbGouters: t.nbGouters,
       rupture, divers, total: totalIndemnites,
     },
     netAvecIndemnites: netDeclare + totalIndemnites,

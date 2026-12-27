@@ -46,7 +46,7 @@ const VALEURS_2026 = {
 //   minimumGaranti        : sert à contrôler le minimum d'indemnité d'entretien
 //   salaireHoraireMinimum : minimum conventionnel brut (0 = pas de contrôle)
 export const BAREMES = [
-  { depuis: "2026-01-01", ...VALEURS_2026, minimumGaranti: 4.25, salaireHoraireMinimum: 0, cotisations: COTISATIONS_2026 },
+  { depuis: "2026-01-01", ...VALEURS_2026, minimumGaranti: 4.25, salaireHoraireMinimum: 3.64, cotisations: COTISATIONS_2026 },
   { depuis: "2026-06-01", ...VALEURS_2026, minimumGaranti: 4.35, salaireHoraireMinimum: 4.2, cotisations: COTISATIONS_2026 },
   { depuis: "2026-12-01", ...VALEURS_2026, minimumGaranti: 4.39, salaireHoraireMinimum: 4.2, cotisations: COTISATIONS_2026 },
 ];

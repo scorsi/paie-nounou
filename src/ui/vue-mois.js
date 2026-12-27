@@ -1,7 +1,6 @@
 // Écran « Mois » : saisie jour par jour, éléments du mois et résumé du calcul.
 
 import * as C from "../calcul/index.js";
-import { copie } from "../donnees/modele.js";
 import { JOURS, dateFr, duree, euros, h, heures, taux, titreMois } from "./format.js";
 import { lignesRemuneration } from "./lignes.js";
 
@@ -17,17 +16,20 @@ export const LIBELLES_STATUT = {
   [S.HORS_CONTRAT]: "Hors contrat",
 };
 
-const MOTIFS = ["Maladie de la salariée", "Congé sans solde", "Enfant malade (certificat médical)", "Autre"];
+const MOTIFS = ["Maladie de la salariée", "Congé sans solde", "Enfant malade (non accueilli)", "Autre"];
 
 // ---------------------------------------------------------------- tableau des jours
 
+// Valeurs calculées d'une ligne. Les heures prévues d'un férié chômé, d'un congé
+// payé ou d'une absence rémunérée sont payées sans accueil : elles s'affichent
+// dans la colonne « Payé », en retrait.
 function cellules(j) {
   const accueil = j.statut === S.ACCUEIL;
   return {
     presence: accueil ? duree(j.presenceMin) : "",
-    travail: accueil ? heures(j.travailMin) + " h" : "",
-    comp: j.complementairesMin ? heures(j.complementairesMin) + " h" : "",
-    maj: j.majoreesMin ? heures(j.majoreesMin) + " h" : "",
+    travail: accueil ? duree(j.travailMin) : j.payeMin ? duree(j.payeMin) : "",
+    comp: j.complementairesMin ? duree(j.complementairesMin) : "",
+    maj: j.majoreesMin ? duree(j.majoreesMin) : "",
     entretien: accueil ? euros(j.entretien) : "",
   };
 }
@@ -73,7 +75,7 @@ function ligneJour(j, saisie, o) {
     (j.ferie ? ' <span class="pastille" title="' + h(j.ferie) + '">férié</span>' : "") + "</th>" +
     "<td>" + statut + "</td>" + horaires +
     '<td class="num" data-c="presence">' + c.presence + "</td>" +
-    '<td class="num" data-c="travail">' + c.travail + "</td>" +
+    '<td class="num' + (j.payeMin ? ' paye" title="Heures prévues, payées sans accueil' : "") + '" data-c="travail">' + c.travail + "</td>" +
     '<td class="num fort" data-c="comp">' + c.comp + "</td>" +
     '<td class="num fort" data-c="maj">' + c.maj + "</td>" +
     '<td class="num" data-c="entretien">' + c.entretien + "</td>" +
@@ -85,8 +87,8 @@ function htmlTableau(r, donnees) {
   const ind = r.parametres.indemnites;
   const o = { fige: r.valide, repas: ind.repas > 0, gouter: ind.gouter > 0, km: ind.km > 0 };
   return '<table class="jours"><thead><tr><th>Jour</th><th>Statut</th><th>Arrivée</th><th>Départ</th>' +
-    '<th title="Présence de l\'enfant, au quart d\'heure">Présence</th><th title="Heures de travail payées">Travail</th>' +
-    '<th title="Heures complémentaires">Compl.</th><th title="Heures majorées">Major.</th><th>Entretien</th>' +
+    '<th title="Présence de l\'enfant, au quart d\'heure">Présence</th><th title="Heures payées : de l\'heure prévue ou de l\'arrivée, jusqu\'à l\'heure prévue ou au départ">Payé</th>' +
+    '<th title="Heures complémentaires">Compl.</th><th title="Heures majorées, au-delà de 45 h dans la semaine">Major.</th><th>Entretien</th>' +
     '<th title="Heures non rémunérées">À déduire (h)</th>' +
     (o.repas ? "<th>Repas</th>" : "") + (o.gouter ? "<th>Goûter</th>" : "") + (o.km ? "<th>Km</th>" : "") +
     "<th>Note</th></tr></thead><tbody>" +
@@ -103,14 +105,17 @@ function htmlResume(r) {
   const t = r.totaux, p = r.pajemploi, ind = r.indemnites;
   const ligne = (libelle, valeur, classe) => '<tr class="' + (classe || "") + '"><td>' + libelle + '</td><td class="num">' + valeur + "</td></tr>";
   const exonerationSaisie = r.exoneration !== r.exonerationEstimee;
+  // Pajemploi n'accepte que des heures entières : on rappelle la durée exacte à côté.
+  const arrondi = (minutes) => (minutes % 60 ? " (" + duree(minutes) + " arrondies)" : "");
 
   let html = "<h2>Heures du mois</h2><table class=\"resume\">" +
     ligne("Jours d'accueil", t.joursAccueil) +
-    ligne("Heures d'accueil", heures(t.travailMin) + " h") +
-    ligne("dont complémentaires non prévues", heures(t.complementairesMin) + " h", "retrait") +
-    ligne("dont majorées non prévues", heures(t.majoreesMin) + " h", "retrait") +
+    ligne("Heures travaillées", duree(t.travailMin)) +
+    ligne("dont complémentaires", duree(t.complementairesMin), "retrait") +
+    ligne("dont majorées", duree(t.majoreesMin), "retrait") +
+    (t.payeMin ? ligne("Heures payées sans accueil (fériés, congés, absences)", duree(t.payeMin)) : "") +
     ligne("Présence réelle de l'enfant", duree(t.presenceMin)) +
-    (t.deduitMin ? ligne("Heures déduites", heures(t.deduitMin) + " h") : "") + "</table>";
+    (t.deduitMin ? ligne("Heures déduites", duree(t.deduitMin)) : "") + "</table>";
 
   html += '<h2>Rémunération</h2><table class="resume">' +
     lignesRemuneration(r).map((l) => ligne(h(l.libelle), euros(l.montant))).join("") +
@@ -133,18 +138,17 @@ function htmlResume(r) {
   html += '<h2>À déclarer à Pajemploi (Urssaf)</h2><table class="resume pajemploi">' +
     ligne("Nombre de jours d'activité", p.joursActivite) +
     ligne("Nombre d'heures normales", p.heuresNormales) +
-    ligne("Heures complémentaires", p.heuresComplementaires) +
-    ligne("Heures majorées", p.heuresMajorees) +
+    ligne("Heures complémentaires" + arrondi(t.complementairesMin), p.heuresComplementaires) +
+    ligne("Heures majorées" + arrondi(t.majoreesMin), p.heuresMajorees) +
     ligne("Salaire horaire net", euros(p.tauxHoraireNet)) +
     ligne("Salaire net total", euros(p.salaireNet), "fort") +
     ligne("Indemnités d'entretien", euros(p.entretien)) +
     ligne("Frais de repas", euros(p.repas)) +
     ligne("Indemnités kilométriques", euros(p.km)) +
-    (p.acompte ? ligne("Acompte", euros(p.acompte)) : "") +
-    (r.remuneration.precarite ? ligne("Indemnité de fin de contrat (brut)", euros(r.remuneration.precarite)) : "") + "</table>" +
-    '<p class="aide">Le salaire net se déclare sans l\'exonération : Pajemploi la calcule et l\'ajoute. Estimation : ' +
-    euros(r.exonerationEstimee) + " d'exonération, " + euros(r.netImposableEstime) + " de net imposable" +
-    (r.exonerationLegale !== r.exonerationEstimee ? " (formule légale : " + euros(r.exonerationLegale) + " d'exonération)" : "") + ".</p>";
+    (p.acompte ? ligne("Acompte", euros(p.acompte)) : "") + "</table>" +
+    '<p class="aide">Les heures sont payées au quart d\'heure ; seul le total déclaré à Pajemploi est arrondi à l\'heure supérieure. ' +
+    "Le salaire net se déclare sans l'exonération : Pajemploi la calcule et l'ajoute. Estimation : " +
+    euros(r.exonerationEstimee) + " d'exonération, " + euros(r.netImposableEstime) + " de net imposable.</p>";
   return html;
 }
 
@@ -165,9 +169,10 @@ function htmlAjustements(r) {
     champ("Exonération heures compl. et majorées", "exonerationPajemploi") +
     champ("Salaire net imposable", "netImposablePajemploi") +
     champ("Cumul imposable de l'année", "cumulImposable") +
-    '<details><summary>Aide au calcul des congés payés</summary><div id="aide-cp">' +
-    '<p class="aide">Compare le maintien de salaire et le dixième du brut sur la dernière période de référence close (1er juin – 31 mai).</p>' +
-    '<button type="button" data-action="aide-cp">Calculer</button></div></details>';
+    (r.valide ? "" :
+      '<details><summary>Aide au calcul des congés payés</summary><div id="aide-cp">' +
+      '<p class="aide">Compare le maintien de salaire et le dixième du brut sur la dernière période de référence close (1er juin – 31 mai).</p>' +
+      '<button type="button" data-action="aide-cp">Calculer</button></div></details>');
 }
 
 function htmlAideConges(aide) {
@@ -198,7 +203,8 @@ export function rendre(app) {
     '<span class="pousse"></span>' +
     (r.valide
       ? '<span class="pastille ok">Validé le ' + dateFr(donnees.mois[r.cle].valide.le) + '</span><button type="button" data-action="rouvrir">Rouvrir</button>'
-      : '<button type="button" class="principal" data-action="valider" title="Fige le mois avec les paramètres actuels">Valider le mois</button>') +
+      : '<button type="button" class="danger" data-action="reinitialiser" title="Efface les saisies et les éléments de ce mois">Réinitialiser le mois</button>' +
+        '<button type="button" class="principal" data-action="valider" title="Fige le mois : il ne sera plus recalculé">Valider le mois</button>') +
     "</section>" +
     '<div id="alertes">' + htmlAlertes(r) + "</div>" +
     '<div class="colonnes"><div class="carte defilant">' + htmlTableau(r, donnees) + "</div>" +
@@ -222,15 +228,29 @@ function actualiser(app, zone) {
   zone.querySelector("#alertes").innerHTML = htmlAlertes(r);
 }
 
+function cleCourante(app) {
+  return C.cleMois(app.etat.annee, app.etat.mois);
+}
+
+function estValide(app) {
+  const m = app.etat.donnees.mois[cleCourante(app)];
+  return !!(m && m.valide);
+}
+
 function enregistrementMois(app) {
-  const { donnees, annee, mois } = app.etat;
-  const cle = C.cleMois(annee, mois);
+  const donnees = app.etat.donnees, cle = cleCourante(app);
   return donnees.mois[cle] || (donnees.mois[cle] = {});
 }
 
 export function surChange(app, cible, zone) {
   const donnees = app.etat.donnees;
   const { jour, champ, ajustement } = cible.dataset;
+  if (!jour && !ajustement) return;
+  // Un mois validé ne se modifie pas : il faut d'abord le rouvrir.
+  if (estValide(app)) {
+    app.rendre();
+    return;
+  }
 
   if (jour) {
     const saisie = donnees.jours[jour] || (donnees.jours[jour] = {});
@@ -253,20 +273,18 @@ export function surChange(app, cible, zone) {
     return;
   }
 
-  if (ajustement) {
-    const m = enregistrementMois(app);
-    m.ajustements = m.ajustements || {};
-    if (cible.value === "") delete m.ajustements[ajustement];
-    else m.ajustements[ajustement] = cible.type === "number" ? Number(cible.value) : cible.value;
-    app.sauver();
-    actualiser(app, zone);
-  }
+  const m = enregistrementMois(app);
+  m.ajustements = m.ajustements || {};
+  if (cible.value === "") delete m.ajustements[ajustement];
+  else m.ajustements[ajustement] = cible.type === "number" ? Number(cible.value) : cible.value;
+  app.sauver();
+  actualiser(app, zone);
 }
 
 // En quittant un champ d'heure, on affiche la valeur ramenée au quart d'heure.
 export function surSortie(app, cible) {
   const { jour, champ } = cible.dataset;
-  if (cible.type !== "time" || !jour) return;
+  if (cible.type !== "time" || !jour || estValide(app)) return;
   const donnees = app.etat.donnees;
   const valeur = C.calculerJour(jour, donnees.jours[jour], C.parametresPour(donnees, jour.slice(0, 7)))[champ];
   if (!valeur || cible.value === valeur) return;
@@ -279,16 +297,26 @@ export function surSortie(app, cible) {
 
 export function surClic(app, action, bouton, zone) {
   const { donnees, annee, mois } = app.etat;
-  if (action === "valider") {
-    const r = C.calculerMois(donnees, annee, mois);
-    // Le mois garde une copie des paramètres : les modifier ensuite ne le changera plus.
-    enregistrementMois(app).valide = {
-      le: new Date().toISOString().slice(0, 10),
-      parametres: { ...copie(donnees.parametres), baremes: [copie(r.bareme)] },
-    };
-  } else if (action === "rouvrir") {
-    if (!confirm("Rouvrir ce mois ? Il sera recalculé avec les paramètres actuels.")) return;
-    delete enregistrementMois(app).valide;
+  const cle = cleCourante(app);
+
+  if (action === "rouvrir") {
+    if (!estValide(app) || !confirm("Rouvrir ce mois ? Il sera recalculé avec les paramètres actuels.")) return;
+    delete donnees.mois[cle].valide;
+  } else if (estValide(app)) {
+    return; // aucune autre action ne modifie un mois validé
+  } else if (action === "valider") {
+    try {
+      enregistrementMois(app).valide = C.instantaneMois(donnees, annee, mois, new Date().toISOString().slice(0, 10));
+    } catch (erreur) {
+      alert(erreur.message);
+      return;
+    }
+  } else if (action === "reinitialiser") {
+    if (!confirm("Effacer toutes les saisies et tous les éléments de " + titreMois(annee, mois).toLowerCase() + " ?\nLe mois reviendra aux horaires du contrat.")) return;
+    Object.keys(donnees.jours).forEach((date) => {
+      if (date.slice(0, 7) === cle) delete donnees.jours[date];
+    });
+    delete donnees.mois[cle];
   } else if (action === "aide-cp") {
     zone.querySelector("#aide-cp").innerHTML = htmlAideConges(C.aideCongesPayes(donnees, C.debutPeriode(annee, mois)));
     return;

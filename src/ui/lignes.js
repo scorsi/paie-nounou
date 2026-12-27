@@ -17,6 +17,10 @@ export function lignesRemuneration(r) {
       libelle: "Heures majorées non prévues (+" + c.tauxMajoration + " % au-delà de " + c.seuilHeuresMajorees + " h par semaine)",
       base: tauxHoraire(rem.tauxMajorees10k), nombre: heures(t.majoreesMin), montant: rem.majorees, toujours: true,
     },
+    {
+      libelle: "Majoration d'heures du mois précédent (semaine à cheval, déjà payées au taux normal)",
+      base: tauxHoraire(rem.tauxMajorees10k - m.taux10k), nombre: heures(rem.reportMajoreesMin || 0), montant: rem.majorationReport || 0,
+    },
     { libelle: "Majoration des jours fériés travaillés", montant: rem.majorationFerie },
     {
       libelle: "Heures à déduire (maladie, congé sans solde…)",
@@ -25,7 +29,6 @@ export function lignesRemuneration(r) {
     },
     { libelle: "Régularisation", montant: rem.regularisation, toujours: true },
     { libelle: "Congés payés" + (t.conges.length ? " pris " + periodes(t.conges) : ""), montant: rem.congesPayes, toujours: true },
-    { libelle: "Indemnité de précarité (CDD)", montant: rem.precarite, toujours: c.type === "CDD" },
   ];
   return lignes.filter((l) => l.toujours || l.montant);
 }

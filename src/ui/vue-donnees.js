@@ -15,7 +15,9 @@ function carteFichier(f) {
     etat = "Chaque modification est enregistrée dans <b>" + h(f.nom) + "</b>.";
     boutons = '<button type="button" data-action="delier">Ne plus utiliser ce fichier</button>';
   } else if (f.nom) {
-    etat = "Le fichier <b>" + h(f.nom) + "</b> est lié, mais le navigateur demande de confirmer l'accès.";
+    etat = f.erreur
+      ? "Le fichier <b>" + h(f.nom) + "</b> est lié, mais il n'est pas utilisé : " + h(f.erreur) + ". Les données restent enregistrées dans ce navigateur."
+      : "Le fichier <b>" + h(f.nom) + "</b> est lié, mais le navigateur demande de confirmer l'accès.";
     boutons = '<button type="button" class="principal" data-action="reconnecter">Reconnecter le fichier</button>' +
       '<button type="button" data-action="delier">Ne plus utiliser ce fichier</button>';
   } else {
@@ -24,7 +26,7 @@ function carteFichier(f) {
       '<button type="button" data-action="ouvrir-fichier">Ouvrir un fichier existant…</button>';
   }
   return '<div class="carte"><h2>Fichier de données</h2><p>' + etat + "</p>" +
-    (f.message ? '<p class="alerte">' + h(f.message) + "</p>" : "") +
+    (f.nom && f.autorise && f.erreur ? '<p class="alerte">Dernière écriture en échec : ' + h(f.erreur) + "</p>" : "") +
     '<div class="barre">' + boutons + "</div>" +
     '<p class="aide">Le fichier (par exemple <code>nounou.json</code>) contient tout : paramètres, saisies et mois validés. ' +
     "Placé dans un dossier synchronisé (Google Drive pour ordinateur, OneDrive…), il est sauvegardé automatiquement. " +
@@ -63,7 +65,6 @@ export function surClic(app, action, bouton, zone) {
 
 export function surChange(app, cible) {
   if (cible.id !== "fichier-import" || !cible.files.length) return;
-  cible.files[0].text().then((texte) => app.remplacerDonnees(JSON.parse(texte), "Remplacer les données affichées par celles du fichier importé ?"))
-    .catch((erreur) => alert("Import impossible : " + erreur.message));
+  cible.files[0].text().then((texte) => app.importer(texte)).catch((erreur) => alert("Lecture du fichier impossible : " + erreur.message));
   cible.value = "";
 }

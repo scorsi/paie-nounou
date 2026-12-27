@@ -2,7 +2,7 @@
 
 Calcul du salaire mensuel d'une assistante maternelle employée par un particulier, et édition d'un bulletin de salaire détaillé.
 
-L'outil est **un seul fichier HTML** (`dist/index.html`) qu'on ouvre par double-clic dans un navigateur. Rien à installer sur l'ordinateur qui l'utilise, pas de serveur, pas de connexion : tout reste sur la machine.
+L'outil est **un seul fichier HTML** (`dist/nounou.html`) qu'on ouvre par double-clic dans un navigateur. Rien à installer sur l'ordinateur qui l'utilise, pas de serveur, pas de connexion : tout reste sur la machine.
 
 Il sert à trois choses :
 
@@ -14,37 +14,38 @@ Le bulletin officiel reste celui que Pajemploi émet après la déclaration. Cel
 
 ## Utiliser l'outil
 
-Ouvrir `dist/index.html` dans Chrome ou Edge (recommandés), Firefox ou Safari.
+Ouvrir `dist/nounou.html` dans Chrome ou Edge (recommandés), Firefox ou Safari.
 
 | Écran | Rôle |
 |---|---|
-| **Mois** | Saisie jour par jour, éléments du mois (régularisation, congés payés, acompte…), résumé du calcul et valeurs à déclarer à Pajemploi. |
+| **Mois** | Saisie jour par jour, éléments du mois (régularisation, congés payés, acompte…), résumé du calcul et valeurs à déclarer à Pajemploi. « Réinitialiser le mois » efface les saisies du mois affiché. |
 | **Bulletin** | Le bulletin du mois. « Imprimer ou enregistrer en PDF » ouvre la fenêtre d'impression du navigateur. Il tient sur deux pages A4. |
 | **Paramètres** | Identités, contrat, horaires prévus, indemnités, barèmes de cotisations. |
 | **Données** | Fichier de données, export, import. |
 
 Un mois se déroule ainsi :
 
-1. Saisir les jours. Un jour non modifié suit le contrat (10 h – 17 h par défaut).
+1. Saisir les jours. Un jour non modifié suit le contrat (10 h – 17 h par défaut). Dans un champ d'heure, la flèche du bas avance d'un quart d'heure et celle du haut recule, comme dans la liste déroulante du navigateur.
 2. Reporter dans Pajemploi les valeurs du cadre « À déclarer à Pajemploi ».
 3. Si le bulletin Pajemploi donne une exonération ou un net imposable différents de l'estimation, les saisir dans « Après la déclaration Pajemploi ».
-4. Imprimer le bulletin, puis **valider le mois** : il est figé et garde ses paramètres, même si le contrat ou les taux changent ensuite.
+4. Imprimer le bulletin, puis **valider le mois** : son résultat complet est enregistré et il n'est plus jamais recalculé. Ni un changement de contrat ou de taux, ni une saisie dans un autre mois ne peuvent le modifier. Pour le corriger, il faut le rouvrir.
 
 ### Où sont les données
 
 - **Dans le navigateur**, automatiquement. C'est pratique mais lié à ce navigateur sur cet ordinateur.
 - **Dans un fichier `nounou.json`**, à créer depuis l'écran « Données » (Chrome et Edge). Chaque modification y est écrite. Placé dans un dossier synchronisé (Google Drive pour ordinateur, OneDrive…), il est sauvegardé sans rien faire de plus. Le navigateur peut redemander l'autorisation d'accès à l'ouverture : un clic sur « Reconnecter ».
+  À l'ouverture, l'outil compare le fichier et le navigateur et garde la version la plus récente. Il n'écrit jamais dans le fichier s'il n'a pas pu le lire, si son contenu est illisible, ou si rien ne permet de dire quelle version est la plus récente : dans ce dernier cas il pose la question.
 - **Par export et import manuels** du même fichier, pour Firefox et Safari qui ne savent pas écrire directement dans un fichier.
 
-L'écran « Données » exporte aussi le détail d'un mois en CSV, lisible par Excel.
+L'écran « Données » exporte aussi le détail d'un mois en CSV, lisible par Excel. Un fichier importé est contrôlé en entier avant de remplacer quoi que ce soit ; s'il est invalide, les données en place sont conservées.
 
 ## Modifier l'outil
 
-Le fichier `dist/index.html` est **généré** : on ne le modifie pas à la main. Le code est dans `src/`, découpé en petits modules, et un script les assemble. Il faut [Node.js](https://nodejs.org) 20 ou plus récent, uniquement sur la machine de développement.
+Le fichier `dist/nounou.html` est **généré** : on ne le modifie pas à la main. Le code est dans `src/`, découpé en petits modules, et un script les assemble. Il faut [Node.js](https://nodejs.org) 20 ou plus récent, uniquement sur la machine de développement.
 
 ```sh
 npm install      # une fois
-npm run build    # génère dist/index.html
+npm run build    # génère dist/nounou.html
 npm run dev      # régénère à chaque modification de src/
 npm test         # reconstruit, puis lance tous les tests
 ```
@@ -60,6 +61,7 @@ src/
     cotisations.js cotisations, exonération et net imposable façon Pajemploi
     mois.js        calcul complet d'un mois
     conges.js      congés payés
+    validation.js  instantané d'un mois validé
   donnees/       structure des données, enregistrement, exports
   ui/            un fichier par écran
   styles/        feuilles de style, dont la mise en page du bulletin
@@ -83,43 +85,65 @@ Il y a deux niveaux de configuration.
 
 Convention collective des particuliers employeurs et de l'emploi à domicile (IDCC 3239), assistant maternel agréé, code NAF 88.91A. Elle a remplacé au 1er janvier 2022 la convention des assistants maternels du particulier employeur.
 
+L'outil est taillé pour un contrat précis : CDI, année complète, un enfant, horaires fixes.
+
+### Les heures
+
+- **Les heures du contrat sont dues.** De 10 h à 17 h par défaut : un enfant repris à 16 h 30 compte quand même jusqu'à 17 h.
+- **Le travail déborde avec la présence.** Il commence à l'arrivée si elle est avant l'heure prévue, et finit au départ s'il est après (article 99).
+- **Tout se compte au quart d'heure**, sans autre arrondi : l'arrivée est ramenée au quart d'heure précédent, le départ au quart d'heure suivant. Les heures en plus sont payées au quart d'heure près.
+- **Heures complémentaires** : les heures en plus, tant que la semaine ne dépasse pas 45 h. Elles sont payées au taux normal.
+- **Heures majorées** : à partir de la 46e heure de la semaine, du lundi au dimanche, à + 10 %. Les heures payées sans accueil (férié chômé, congé, absence) et les heures déduites ne comptent pas dans les 45 h.
+- **Seul Pajemploi impose des heures entières** : le total du mois des heures complémentaires, et celui des heures majorées, sont arrondis à l'heure supérieure dans la déclaration. La paie n'est pas arrondie.
+
+Une **semaine à cheval sur deux mois** est soldée dans le mois où elle se termine, puisqu'on ne sait qu'à ce moment-là si elle dépasse 45 h. Dans le premier mois, ses heures en plus sont payées au taux normal. Dans le second, les heures majorées qui tombent sur des jours du premier mois ne donnent lieu qu'au supplément de 10 %, sur une ligne à part. Un mois ne dépend donc jamais des saisies d'un mois suivant.
+
+### Les autres règles
+
 | Sujet | Règle appliquée |
 |---|---|
 | Salaire de base | Mensualisation en année complète : taux horaire × heures par semaine × 52 ÷ 12. |
-| Heures de travail | Le travail commence à l'heure prévue, ou à l'arrivée si elle est plus tôt ; il finit à l'heure prévue, ou au départ s'il est plus tard. La durée est arrondie à l'heure supérieure : toute heure entamée est due. |
-| Heures complémentaires | Heures au-delà de l'horaire prévu du jour, tant que la semaine ne dépasse pas 45 h. Payées au taux normal. |
-| Heures majorées | Heures au-delà de 45 h dans la semaine (du lundi au dimanche, même à cheval sur deux mois) : + 10 %. |
-| Présence de l'enfant | Au quart d'heure : arrivée ramenée au quart d'heure précédent, départ au quart d'heure suivant. |
-| Indemnité d'entretien | Selon la présence, d'après la grille du contrat. Due seulement les jours d'accueil. Une alerte signale un montant inférieur au minimum conventionnel. |
-| Absence non rémunérée | Retenue = salaire mensualisé × heures d'absence ÷ heures qui auraient dû être travaillées dans le mois (article 111). S'applique aussi aux jours précédant le début du contrat. |
-| Absence rémunérée, congé payé, férié chômé | Salaire maintenu, pas d'indemnité d'entretien. |
+| Férié chômé, congé payé, absence rémunérée | Les heures du contrat sont payées sans accueil : le salaire mensualisé reste entier. Pas d'indemnité d'entretien. |
 | Jour férié travaillé | + 10 % sur les heures du jour, + 100 % le 1er mai. |
-| Indemnité de précarité | CDD uniquement, le mois de fin du contrat : 10 % du brut total, calculée avant les congés payés du dernier mois. |
+| Absence non rémunérée | Retenue = salaire mensualisé × heures d'absence ÷ heures qui auraient dû être travaillées dans le mois (article 111). S'applique aussi aux jours précédant le début du contrat. |
+| Indemnité d'entretien | Selon la présence de l'enfant, d'après la grille du contrat. Due seulement les jours d'accueil. |
 | Cotisations | Taux Urssaf 2026 des assistants maternels, ligne par ligne comme sur le bulletin Pajemploi. |
 | Prélèvement à la source | Net imposable × taux saisi dans les paramètres. |
 
+### Les alertes
+
+L'outil signale, sans bloquer la saisie :
+
+- une indemnité d'entretien sous le minimum conventionnel (90 % du minimum garanti pour 9 h, au prorata de la présence, arrondi au centime supérieur, 2,65 € au moins) ;
+- un taux horaire sous le minimum conventionnel ;
+- un mois sans barème en vigueur à sa date ;
+- un contrat prévoyant plus de 45 h par semaine, ou un brut au-dessus du plafond de la Sécurité sociale : deux cas que l'outil ne calcule pas ;
+- un brut négatif, qui empêche de valider le mois.
+
 ### Ce que Pajemploi calcule de son côté
 
-On déclare à Pajemploi un salaire net **sans** l'exonération des heures complémentaires et majorées. Pajemploi calcule ensuite l'exonération et le net imposable, avec une méthode qui lui est propre : il ne connaît pas le détail des heures et traite comme heures complémentaires tout ce qui dépasse « heures normales déclarées × salaire horaire net ».
+On déclare à Pajemploi un salaire net **sans** l'exonération des heures complémentaires et majorées. Pajemploi calcule ensuite l'exonération et le net imposable, avec une méthode qui lui est propre : il ne connaît pas le détail des heures et traite comme heures complémentaires tout ce qui dépasse « heures normales déclarées × salaire horaire net déclaré ».
 
-L'outil reproduit cette méthode pour estimer les deux montants :
+L'outil reproduit cette méthode pour estimer les deux montants. Le salaire horaire net est le taux brut converti en net et arrondi au centime, tel qu'il se déclare.
 
-- exonération = (brut − heures normales × taux horaire brut) × 11,31 % ;
-- net imposable = net déclaré + CSG et RDS non déductibles + indemnités d'entretien et de repas − (net déclaré − heures normales × taux horaire net).
+- exonération = (brut − heures normales × salaire horaire net ÷ coefficient de conversion) × 11,31 % ;
+- net imposable = net déclaré + CSG et RDS non déductibles + indemnités d'entretien et de repas − (net déclaré − heures normales × salaire horaire net).
 
-Ces formules, et tous les taux de cotisations, sont contrôlés au centime dans les tests sur des bulletins d'exemple fictifs. Les montants estimés portent un astérisque sur le bulletin tant que les valeurs de Pajemploi n'ont pas été saisies.
+Ces formules, et tous les taux de cotisations, sont contrôlés au centime dans les tests sur des bulletins d'exemple fictifs. Les montants estimés portent un astérisque sur le bulletin tant que les valeurs de Pajemploi n'ont pas été saisies. Avec un salaire horaire net qui ne tombe pas sur un centime rond, l'estimation peut s'écarter de quelques centimes de la formule légale.
 
 Valeurs déclarées :
 
 - **heures normales** : rémunération hors heures complémentaires et majorées ÷ taux horaire, arrondie à l'entier le plus proche (152 pour un mois complet) ;
-- **jours d'activité** : jours mensualisés arrondis à l'entier supérieur (22), moins les journées entières d'absence déduite.
+- **heures complémentaires, heures majorées** : total du mois arrondi à l'heure supérieure ;
+- **jours d'activité** : jours mensualisés arrondis à l'entier supérieur (22), réduits au prorata des journées entières non rémunérées. Une heure déduite ne retire pas un jour.
 
 ## Limites connues
 
-- **Année complète uniquement.** L'accueil sur 46 semaines ou moins (mensualisation, retenue en jours, congés payés en plus, régularisation annuelle) n'est pas géré.
-- **Un seul contrat** : une salariée, un enfant.
+- **CDI en année complète uniquement.** Ni CDD (pas d'indemnité de précarité), ni accueil sur 46 semaines ou moins.
+- **Un seul contrat** : une salariée, un enfant, des horaires qui ne dépassent pas 45 h par semaine.
 - **Congés payés** : les compteurs du bulletin sont indicatifs. Un jour posé est converti en jours ouvrables au prorata (6 pour une semaine complète), sans appliquer le décompte exact jour par jour ni le fractionnement. L'indemnité elle-même se saisit à la main, avec une aide qui compare maintien de salaire et dixième.
 - **Régularisation, indemnité de rupture** : montants à saisir, non calculés.
+- **Règles conventionnelles non contrôlées** : la limite de 5 jours d'absence pour enfant malade, et les conditions de paiement d'un férié chômé. C'est le statut choisi pour le jour qui décide.
 - **Plafond annuel d'exonération fiscale** des heures complémentaires (7 500 €) : non suivi.
 - **Alsace-Moselle** : la cotisation maladie salariale de 1,30 % n'est pas dans le barème par défaut ; elle peut être ajoutée comme une ligne de cotisation.
 - L'outil ne remplace pas une vérification du bulletin : en cas de doute, la convention collective et Pajemploi font foi.
@@ -129,4 +153,4 @@ Valeurs déclarées :
 - Urssaf, [taux de cotisations d'un assistant maternel agréé](https://www.urssaf.fr/accueil/outils-documentation/taux-baremes/taux-baremes-assistant-maternel.html)
 - Urssaf, [gérer les absences du salarié](https://www.urssaf.fr/accueil/particulier/particulier-employeur/gerer-les-absences/absences-salaries-domicile.html) et [déclarer avec Pajemploi](https://www.urssaf.fr/accueil/services/services-particuliers/service-pajemploi/declarer-service-pajemploi.html)
 - Service-public, [salaire de l'assistante maternelle](https://www.service-public.gouv.fr/particuliers/vosdroits/F12812), [temps de travail](https://www.service-public.gouv.fr/particuliers/vosdroits/F838), [congés payés](https://www.service-public.gouv.fr/particuliers/vosdroits/F31655)
-- Convention collective IDCC 3239, socle assistant maternel : articles 96.4 (heures complémentaires et majorées), 109 (mensualisation), 111 (absences), 114 (indemnités)
+- Convention collective IDCC 3239, socle assistant maternel : articles 96.4 (heures complémentaires et majorées), 99 (décompte du temps de travail), 109 (mensualisation), 111 (absences), 114 (indemnités)

@@ -1,5 +1,5 @@
 /*
- * Assemble l'application en un seul fichier autonome : dist/index.html.
+ * Assemble l'application en un seul fichier autonome : dist/nounou.html.
  *
  *   npm run build   construit une fois
  *   npm run dev     reconstruit à chaque modification des sources
@@ -11,7 +11,7 @@ import { context } from "esbuild";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const surveiller = process.argv.includes("--watch");
-const SORTIE = "dist/index.html";
+const SORTIE = "dist/nounou.html";
 
 const assembler = {
   name: "assembler",

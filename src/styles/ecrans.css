@@ -73,6 +73,7 @@ table.jours tr.j-repos td, table.jours tr.j-hors_contrat td { color: var(--discr
 table.jours tr.j-conge_paye, table.jours tr.j-ferie, table.jours tr.j-absence_payee { background: #f3f8fa; }
 table.jours tr.j-absence_deduite { background: #fdf3f2; }
 table.jours td.fort:not(:empty) { color: var(--accent); }
+table.jours td.paye { color: var(--discret); font-style: italic; } /* heures payées sans accueil */
 table.jours input[type="time"] { width: 6.5rem; }
 table.jours select { max-width: 11rem; }
 table.jours input.note { width: 100%; min-width: 8rem; }

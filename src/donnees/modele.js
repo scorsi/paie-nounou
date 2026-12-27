@@ -1,7 +1,9 @@
-// Structure des données enregistrées, et remise à niveau d'un fichier chargé.
+// Structure des données enregistrées, contrôle et remise à niveau d'un fichier chargé.
 
 import { BAREMES } from "../config/baremes.js";
 import { CONTRAT, INDEMNITES } from "../config/contrat.js";
+
+export const VERSION = 1;
 
 export function copie(valeur) {
   return JSON.parse(JSON.stringify(valeur));
@@ -28,29 +30,84 @@ export function parametresParDefaut() {
 /*
  * donnees.jours : { "AAAA-MM-JJ": { statut, arrivee, depart, heuresDeduites, motif, note, … } }
  *                 seuls les jours modifiés sont enregistrés, les autres suivent le contrat.
- * donnees.mois  : { "AAAA-MM": { ajustements: { … }, valide: { le, parametres } } }
+ * donnees.mois  : { "AAAA-MM": { ajustements: { … }, valide: { le, parametres, resultat, conges } } }
  */
 export function nouvellesDonnees() {
-  return { version: 1, modifieLe: "", parametres: parametresParDefaut(), jours: {}, mois: {} };
+  return { version: VERSION, modifieLe: "", parametres: parametresParDefaut(), jours: {}, mois: {} };
 }
 
-// Ajoute à un objet chargé les champs apparus depuis son enregistrement.
+const estObjet = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+function exiger(condition, message) {
+  if (!condition) throw new Error("Fichier de données invalide : " + message + ".");
+}
+
+// Ajoute à un objet chargé les champs apparus depuis son enregistrement. Un champ
+// attendu comme objet mais vide ou d'un autre type est remplacé par sa valeur par défaut.
 function completer(cible, modele) {
   Object.keys(modele).forEach((cle) => {
     const defaut = modele[cle];
-    if (cible[cle] === undefined) cible[cle] = copie(defaut);
-    else if (defaut && typeof defaut === "object" && !Array.isArray(defaut) && cible[cle] && typeof cible[cle] === "object") completer(cible[cle], defaut);
+    if (estObjet(defaut)) {
+      if (!estObjet(cible[cle])) cible[cle] = copie(defaut);
+      else completer(cible[cle], defaut);
+    } else if (cible[cle] === undefined) {
+      cible[cle] = copie(defaut);
+    }
   });
   return cible;
 }
 
-export function normaliser(donnees) {
-  if (!donnees || typeof donnees !== "object" || !donnees.parametres || typeof donnees.parametres !== "object") {
-    throw new Error("Ce fichier n'est pas un fichier de données de l'application.");
+function completerParametres(parametres, modele) {
+  // Dans le planning, « null » veut dire « jour non prévu » : on le conserve.
+  // Un jour absent du fichier, lui, reçoit l'horaire par défaut.
+  const saisi = estObjet(parametres.contrat) && estObjet(parametres.contrat.planning) ? { ...parametres.contrat.planning } : {};
+  completer(parametres, modele);
+  for (let j = 1; j <= 7; j++) {
+    if (!(j in saisi)) continue;
+    const plage = saisi[j];
+    parametres.contrat.planning[j] = estObjet(plage) && typeof plage.debut === "string" && typeof plage.fin === "string" ? plage : null;
   }
-  completer(donnees, nouvellesDonnees());
-  if (!Array.isArray(donnees.parametres.baremes) || !donnees.parametres.baremes.length) {
-    donnees.parametres.baremes = copie(BAREMES);
-  }
+  if (!Array.isArray(parametres.baremes) || !parametres.baremes.length) parametres.baremes = copie(BAREMES);
+  parametres.baremes.forEach((b) => {
+    exiger(estObjet(b) && /^\d{4}-\d{2}-\d{2}$/.test(b.depuis), "un barème n'a pas de date d'effet");
+    exiger(Array.isArray(b.cotisations) && b.cotisations.every(estObjet), "un barème n'a pas de liste de cotisations");
+  });
+  exiger(Array.isArray(parametres.indemnites.entretien.paliers) && parametres.indemnites.entretien.paliers.every(estObjet), "la grille d'entretien est illisible");
+}
+
+// Contrôle un contenu chargé (stockage du navigateur, fichier lié ou import) et le
+// met au format courant. Lève une erreur sans rien modifier d'autre si le contenu
+// n'est pas exploitable : l'appelant garde alors ses données.
+export function normaliser(contenu) {
+  exiger(estObjet(contenu) && estObjet(contenu.parametres), "ce n'est pas un fichier de l'outil");
+  exiger(!(Number(contenu.version) > VERSION), "il vient d'une version plus récente de l'outil");
+  const donnees = copie(contenu);
+  const modele = nouvellesDonnees();
+
+  completerParametres(donnees.parametres, modele.parametres);
+  donnees.version = VERSION;
+  if (typeof donnees.modifieLe !== "string") donnees.modifieLe = "";
+
+  if (donnees.jours === undefined) donnees.jours = {};
+  if (donnees.mois === undefined) donnees.mois = {};
+  exiger(estObjet(donnees.jours) && Object.values(donnees.jours).every(estObjet), "les jours saisis sont illisibles");
+  exiger(estObjet(donnees.mois) && Object.values(donnees.mois).every(estObjet), "les mois sont illisibles");
+
+  Object.values(donnees.mois).forEach((m) => {
+    if (m.ajustements !== undefined && !estObjet(m.ajustements)) m.ajustements = {};
+    if (m.valide === undefined) return;
+    exiger(estObjet(m.valide) && estObjet(m.valide.parametres), "un mois validé est illisible");
+    // Les premières versions de l'outil ne figeaient que les paramètres, et
+    // arrondissaient les heures autrement. Un tel mois ne peut pas être restitué
+    // à l'identique : il est rouvert, ses saisies sont conservées.
+    if (m.valide.resultat === undefined) {
+      delete m.valide;
+      return;
+    }
+    completerParametres(m.valide.parametres, modele.parametres);
+    const r = m.valide.resultat;
+    exiger(estObjet(r) && Array.isArray(r.jours) && estObjet(r.totaux) && estObjet(r.remuneration) && estObjet(r.cotisations) && estObjet(r.pajemploi),
+      "le résultat d'un mois validé est illisible");
+  });
   return donnees;
 }

@@ -4,7 +4,7 @@
 import * as C from "../calcul/index.js";
 import { BAREMES } from "../config/baremes.js";
 import { copie } from "../donnees/modele.js";
-import { JOURS_LONGS, euros, h, nombre } from "./format.js";
+import { JOURS_LONGS, dateFr, euros, h, nombre } from "./format.js";
 
 // ---------------------------------------------------------------- champs
 
@@ -14,11 +14,6 @@ function champ(libelle, chemin, valeur, o = {}) {
     ? '<textarea rows="3" data-chemin="' + chemin + '">' + h(valeur) + "</textarea>"
     : '<input type="' + type + '" data-chemin="' + chemin + '" value="' + h(valeur ?? "") + '"' + (o.pas ? ' step="' + o.pas + '"' : "") + (type === "number" ? ' min="0"' : "") + ">";
   return '<label class="champ"><span>' + libelle + "</span>" + saisie + (o.aide ? "<small>" + o.aide + "</small>" : "") + "</label>";
-}
-
-function liste(libelle, chemin, valeur, choix) {
-  return '<label class="champ"><span>' + libelle + '</span><select data-chemin="' + chemin + '">' +
-    choix.map(([v, l]) => '<option value="' + v + '"' + (String(v) === String(valeur) ? " selected" : "") + ">" + l + "</option>").join("") + "</select></label>";
 }
 
 function definir(objet, chemin, valeur) {
@@ -73,20 +68,18 @@ function sectionContrat(p) {
         : '<td colspan="2" class="discret">non prévu au contrat</td>') + "</tr>";
   }).join("");
   return '<div class="carte"><h2>Contrat</h2><div class="grille">' +
-    liste("Type de contrat", "contrat.type", c.type, [["CDI", "CDI"], ["CDD", "CDD"]]) +
     champ("Salaire horaire brut (€)", "contrat.tauxHoraireBrut", c.tauxHoraireBrut, { type: "number", pas: "0.0001" }) +
-    champ("Date de début", "contrat.dateDebut", c.dateDebut, { type: "date" }) +
-    champ("Date de fin", "contrat.dateFin", c.dateFin, { type: "date", aide: "Pour un CDD : déclenche l'indemnité de précarité le dernier mois." }) +
-    liste("Décompte du travail", "contrat.arrondiTravailMinutes", c.arrondiTravailMinutes, [[60, "Toute heure entamée est due"], [30, "À la demi-heure"], [15, "Au quart d'heure"]]) +
+    champ("Date de début du contrat", "contrat.dateDebut", c.dateDebut, { type: "date" }) +
     champ("Mode de règlement", "contrat.modeReglement", c.modeReglement) +
-    champ("Seuil des heures majorées (h par semaine)", "contrat.seuilHeuresMajorees", c.seuilHeuresMajorees, { type: "number", pas: "1" }) +
+    champ("Seuil des heures majorées (h par semaine)", "contrat.seuilHeuresMajorees", c.seuilHeuresMajorees, { type: "number", pas: "1", aide: "Jusqu'à 45 h incluses, les heures en plus sont complémentaires ; la majoration commence à la 46e." }) +
     champ("Majoration au-delà du seuil (%)", "contrat.tauxMajoration", c.tauxMajoration, { type: "number", pas: "1", aide: "10 % au minimum selon la convention." }) +
     champ("Majoration des heures complémentaires (%)", "contrat.tauxMajorationComplementaires", c.tauxMajorationComplementaires, { type: "number", pas: "1" }) +
     champ("Majoration d'un jour férié travaillé (%)", "contrat.majorationFerie", c.majorationFerie, { type: "number", pas: "1", aide: "Le 1er mai est toujours payé double." }) +
     "</div><h3>Horaires prévus au contrat</h3>" +
     '<table class="simple"><thead><tr><th>Jour</th><th>Début</th><th>Fin</th></tr></thead><tbody>' + planning + "</tbody></table>" +
     '<p class="aide" id="synthese-contrat">' + syntheseContrat(p) + "</p>" +
-    '<p class="aide">Le salaire est mensualisé en année complète (52 semaines).</p></div>';
+    '<p class="aide">Le salaire est mensualisé en année complète (52 semaines). Les heures prévues sont dues même si l\'enfant arrive plus tard ou part plus tôt ; ' +
+    "les heures en plus se comptent au quart d'heure, sans autre arrondi.</p></div>";
 }
 
 function sectionIndemnites(p, annee, mois) {
@@ -133,7 +126,7 @@ function sectionBaremes(p, index) {
     '<p class="aide">Un barème s\'applique à partir de sa date d\'effet, jusqu\'au barème suivant. Quand les taux changent, ' +
     "créer un nouveau barème à la date du changement plutôt que de modifier l'ancien : les mois passés gardent ainsi leurs taux.</p>" +
     '<div class="barre"><label>Barème affiché <select data-choix-bareme>' +
-    p.baremes.map((x, i) => '<option value="' + i + '"' + (i === index ? " selected" : "") + ">à partir du " + x.depuis.split("-").reverse().join("/") + "</option>").join("") +
+    p.baremes.map((x, i) => '<option value="' + i + '"' + (i === index ? " selected" : "") + ">à partir du " + dateFr(x.depuis) + "</option>").join("") +
     '</select></label><span class="pousse"></span><label>Nouveau barème à partir du <input type="date" id="date-bareme"></label>' +
     '<button type="button" data-action="nouveau-bareme">Créer (copie du barème affiché)</button></div>' +
     '<div class="grille">' +
@@ -183,7 +176,7 @@ export function surChange(app, cible, zone) {
     return;
   }
   if (d.chemin) {
-    definir(p, d.chemin, d.chemin === "contrat.arrondiTravailMinutes" ? Number(cible.value) : valeurDe(cible));
+    definir(p, d.chemin, valeurDe(cible));
   } else if (d.planning) {
     const modele = [1, 2, 3, 4, 5, 6, 7].map((j) => p.contrat.planning[j]).find(Boolean) || { debut: "09:00", fin: "17:00" };
     p.contrat.planning[d.planning] = cible.checked ? copie(modele) : null;
@@ -235,7 +228,7 @@ export function surClic(app, action, bouton, zone) {
     p.baremes.sort((a, b) => (a.depuis < b.depuis ? -1 : 1));
     app.etat.indexBareme = p.baremes.findIndex((b) => b.depuis === date);
   } else if (action === "supprimer-bareme") {
-    if (!confirm("Supprimer le barème du " + p.baremes[index].depuis.split("-").reverse().join("/") + " ?")) return;
+    if (!confirm("Supprimer le barème du " + dateFr(p.baremes[index].depuis) + " ?")) return;
     p.baremes.splice(index, 1);
     app.etat.indexBareme = null;
   } else if (action === "retablir-baremes") {

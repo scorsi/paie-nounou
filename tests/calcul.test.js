@@ -8,7 +8,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as C from "../src/calcul/index.js";
-import { copie, nouvellesDonnees, parametresParDefaut } from "../src/donnees/modele.js";
+import { nouvellesDonnees, normaliser, parametresParDefaut } from "../src/donnees/modele.js";
+import { periodes } from "../src/ui/format.js";
 
 const egal = (obtenu, attendu, quoi) => assert.equal(obtenu, attendu, quoi);
 
@@ -45,12 +46,21 @@ test("journée conforme au contrat", () => {
   egal(j.entretien, 340, "entretien");
 });
 
-test("toute heure de travail entamée est due", () => {
+test("les heures en plus se comptent au quart d'heure, sans arrondi à l'heure", () => {
   const j = jour("2026-12-01", { arrivee: "09:45", depart: "17:00" });
-  egal(j.presenceMin, 435, "présence au quart d'heure");
-  egal(j.travailMin, 480, "travail arrondi à l'heure");
-  egal(j.supMin, 60, "heures en plus");
+  egal(j.presenceMin, 435, "présence");
+  egal(j.travailMin, 435, "travail");
+  egal(j.supMin, 15, "un quart d'heure en plus");
   egal(j.entretien, 340, "entretien sous 8 h");
+});
+
+test("un contrat à la demi-heure ne crée pas d'heures complémentaires", () => {
+  const d = donnees((x) => {
+    for (let j = 1; j <= 5; j++) x.parametres.contrat.planning[j] = { debut: "10:00", fin: "17:30" };
+  });
+  const r = C.calculerMois(d, 2026, 12);
+  egal(r.remuneration.base, 72805, "salaire de base sur 37 h 30");
+  egal(r.totaux.complementairesMin, 0, "aucune heure complémentaire sans dépassement");
 });
 
 test("présence au quart d'heure : arrivée arrondie avant, départ après", () => {
@@ -63,10 +73,30 @@ test("présence au quart d'heure : arrivée arrondie avant, départ après", () 
 });
 
 test("un départ anticipé ne réduit pas les heures payées", () => {
-  const j = jour("2026-12-01", { arrivee: "10:00", depart: "16:00" });
-  egal(j.travailMin, 420, "travail");
-  egal(j.presenceMin, 360, "présence");
+  const j = jour("2026-12-01", { arrivee: "10:00", depart: "16:30" });
+  egal(j.travailMin, 420, "les 7 heures du contrat restent dues");
+  egal(j.supMin, 0, "pas d'heure en plus");
+  egal(j.presenceMin, 390, "présence");
   egal(j.entretien, 340, "entretien");
+});
+
+test("férié chômé, congé payé, absence rémunérée : les heures du contrat sont payées sans accueil", () => {
+  const noel = jour("2026-12-25");
+  egal(noel.statut, "ferie", "Noël est férié chômé par défaut");
+  egal(noel.payeMin, 420, "7 heures payées");
+  egal(noel.travailMin, 0, "aucune heure travaillée");
+  egal(noel.deduitMin, 0, "rien à déduire");
+  egal(noel.entretien, 0, "pas d'indemnité d'entretien");
+  egal(jour("2026-12-02", { statut: "conge_paye" }).payeMin, 420, "congé payé");
+  egal(jour("2026-12-02", { statut: "absence_payee" }).payeMin, 420, "absence rémunérée");
+  // Mai 2026 compte quatre fériés en semaine (1er, 8, 14 et 25) : le salaire reste entier.
+  const mai = C.calculerMois(donnees(), 2026, 5);
+  egal(mai.totaux.payeMin, 4 * 420, "28 heures payées sans accueil");
+  egal(mai.remuneration.retenue, 0, "aucune retenue");
+  egal(mai.remuneration.brut, 67951, "salaire mensualisé entier");
+  egal(mai.totaux.joursAccueil, 17, "jours d'accueil");
+  egal(mai.pajemploi.heuresNormales, 152, "heures normales déclarées : inchangées");
+  egal(mai.pajemploi.joursActivite, 22, "jours d'activité : inchangés");
 });
 
 test("grille d'entretien", () => {
@@ -79,6 +109,13 @@ test("grille d'entretien", () => {
   egal(C.indemniteEntretien(615, e), 451, "10 h 15");
   egal(C.indemniteEntretien(750, e), 550, "12 h 30");
   egal(C.indemniteEntretien(765, e), 561, "12 h 45, au-delà de la grille");
+});
+
+test("minimum conventionnel d'entretien : arrondi au centime supérieur", () => {
+  egal(C.entretienMinimum(540, 4.25), 383, "9 h, minimum garanti 4,25");
+  egal(C.entretienMinimum(540, 4.35), 392, "9 h, minimum garanti 4,35");
+  egal(C.entretienMinimum(540, 4.39), 396, "9 h, minimum garanti 4,39");
+  egal(C.entretienMinimum(120, 4.39), 265, "plancher journalier");
 });
 
 test("mois sans particularité : décembre 2026", () => {
@@ -141,25 +178,39 @@ test("mois avec 20 heures complémentaires et 1 heure déduite : octobre 2026", 
       x.jours["2026-10-" + jj] = { depart: "19:00" };
     });
     x.jours["2026-10-15"] = { heuresDeduites: 1 };
+    x.jours["2026-10-16"] = { depart: "17:15" };
     x.parametres.salarie.tauxPas = 5;
   });
   const r = C.calculerMois(d, 2026, 10);
-  egal(r.totaux.complementairesMin, 1200, "heures complémentaires");
+  egal(r.totaux.complementairesMin, 1215, "20 h 15 complémentaires, payées au quart d'heure");
   egal(r.totaux.majoreesMin, 0, "heures majorées");
   egal(r.totaux.theoriqueMin, 22 * 420, "heures théoriques du mois");
-  egal(r.remuneration.complementaires, 8961, "montant des heures complémentaires");
+  egal(r.remuneration.complementaires, 9073, "20,25 h × 4,4803 €");
   egal(r.remuneration.retenue, 441, "retenue pour 1 heure");
-  egal(r.remuneration.brut, 76471, "brut");
-  egal(r.cotisations.totalSalarie, 16732, "cotisations salariales");
-  egal(r.netDeclare, 59739, "net déclaré");
+  egal(r.remuneration.brut, 67951 + 9073 - 441, "brut");
+  egal(r.netDeclare, r.remuneration.brut - r.cotisations.totalSalarie, "net déclaré");
   egal(r.pajemploi.heuresNormales, 151, "heures normales");
-  egal(r.pajemploi.heuresComplementaires, 20, "heures complémentaires déclarées");
-  egal(r.pajemploi.joursActivite, 22, "jours d'activité");
-  egal(r.exoneration, 997, "exonération");
+  egal(r.pajemploi.heuresComplementaires, 21, "Pajemploi : total du mois arrondi à l'heure supérieure");
+  egal(r.pajemploi.joursActivite, 22, "jours d'activité : une heure déduite ne retire pas un jour");
   egal(r.indemnites.entretien, 12 * 340 + 10 * 396, "entretien");
   egal(r.impot, Math.round(r.netImposable * 0.05), "prélèvement à la source");
   egal(r.netAPayer, r.netDeclare + r.indemnites.total + r.exoneration - r.impot, "net à payer");
-  egal(r.netSocial, 59739 + 997, "montant net social");
+  egal(r.netSocial, r.netDeclare + r.exoneration, "montant net social");
+});
+
+test("mois à 20 heures complémentaires entières : mêmes montants que le bulletin d'exemple", () => {
+  const d = donnees((x) => {
+    ["01", "02", "05", "06", "07", "08", "09", "12", "13", "14"].forEach((jj) => {
+      x.jours["2026-10-" + jj] = { depart: "19:00" };
+    });
+    x.jours["2026-10-15"] = { heuresDeduites: 1 };
+  });
+  const r = C.calculerMois(d, 2026, 10);
+  egal(r.remuneration.brut, 76471, "brut");
+  egal(r.cotisations.totalSalarie, 16732, "cotisations salariales");
+  egal(r.netDeclare, 59739, "net déclaré");
+  egal(r.pajemploi.heuresComplementaires, 20, "heures complémentaires déclarées");
+  egal(r.exoneration, 997, "exonération");
 });
 
 test("heures majorées au-delà de 45 h dans la semaine", () => {
@@ -175,19 +226,6 @@ test("heures majorées au-delà de 45 h dans la semaine", () => {
   egal(r.remuneration.majorees, 2464, "majorées à +10 %");
   egal(r.exonerationLegale, 785, "exonération légale");
   egal(r.jours.find((j) => j.date === "2026-12-11").majoreesMin, 180, "les dernières heures de la semaine sont majorées");
-});
-
-test("semaine à cheval sur deux mois", () => {
-  const d = donnees((x) => {
-    ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"].forEach((date) => {
-      x.jours[date] = { depart: "20:00" };
-    });
-  });
-  const nov = C.calculerMois(d, 2026, 11), dec = C.calculerMois(d, 2026, 12);
-  egal(nov.totaux.complementairesMin, 180, "novembre : complémentaires");
-  egal(nov.totaux.majoreesMin, 0, "novembre : majorées");
-  egal(dec.totaux.complementairesMin, 420, "décembre : complémentaires");
-  egal(dec.totaux.majoreesMin, 300, "décembre : majorées");
 });
 
 test("absence déduite : salaire × heures d'absence / heures du mois", () => {
@@ -229,18 +267,6 @@ test("entrée en cours de mois : les jours avant le contrat sont déduits", () =
   egal(r.totaux.joursAccueil, 12, "jours d'accueil");
 });
 
-test("indemnité de précarité en fin de CDD", () => {
-  const d = donnees((x) => {
-    x.parametres.contrat.type = "CDD";
-    x.parametres.contrat.dateDebut = "2026-11-01";
-    x.parametres.contrat.dateFin = "2026-12-31";
-  });
-  egal(C.calculerMois(d, 2026, 11).remuneration.precarite, 0, "novembre");
-  const dec = C.calculerMois(d, 2026, 12);
-  egal(dec.remuneration.precarite, 13590, "10 % de deux mois de brut");
-  egal(dec.remuneration.brut, 67951 + 13590, "brut de décembre");
-});
-
 test("valeurs Pajemploi saisies : elles remplacent l'estimation", () => {
   const d = donnees((x) => {
     x.jours["2026-12-01"] = { depart: "19:00" };
@@ -250,14 +276,6 @@ test("valeurs Pajemploi saisies : elles remplacent l'estimation", () => {
   egal(r.exoneration, 150, "exonération saisie");
   egal(r.netImposable, 60000, "net imposable saisi");
   egal(r.netAPayer, r.netDeclare + r.indemnites.total + 150 - 10000, "acompte déduit");
-});
-
-test("mois validé : il garde les paramètres du jour de la validation", () => {
-  const d = donnees();
-  d.mois["2026-12"] = { valide: { le: "2027-01-05", parametres: copie(d.parametres) } };
-  d.parametres.contrat.tauxHoraireBrut = 5;
-  egal(C.calculerMois(d, 2026, 12).remuneration.base, 67951, "mois validé");
-  egal(C.calculerMois(d, 2027, 1).remuneration.base, 75833, "mois ouvert");
 });
 
 test("alerte si l'entretien passe sous le minimum conventionnel", () => {
@@ -290,12 +308,174 @@ test("aide congés payés : dixième contre maintien", () => {
   egal(a.complement, 3136, "complément");
 });
 
-test("un fichier ancien est complété avec les valeurs par défaut", async () => {
-  const { normaliser } = await import("../src/donnees/modele.js");
-  const d = normaliser({ parametres: { contrat: { tauxHoraireBrut: 5, planning: { 1: null } } }, jours: {} });
+// ---------------------------------------------------------------- semaines à cheval sur deux mois
+
+test("semaine à cheval : elle est soldée dans le mois où elle se termine", () => {
+  // Semaine du lundi 30 novembre au dimanche 6 décembre : 50 heures, dont 5 au-delà de 45.
+  const d = donnees((x) => {
+    ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"].forEach((date) => {
+      x.jours[date] = { depart: "20:00" };
+    });
+  });
+  const nov = C.calculerMois(d, 2026, 11), dec = C.calculerMois(d, 2026, 12);
+  egal(nov.totaux.complementairesMin, 180, "novembre : 3 h au taux normal");
+  egal(nov.totaux.majoreesMin, 0, "novembre : pas de majoration avant la fin de la semaine");
+  egal(dec.totaux.majoreesMin, 300, "décembre : les 5 dernières heures de la semaine sont majorées");
+  egal(dec.totaux.complementairesMin, 420, "décembre : complémentaires");
+  egal(dec.remuneration.majorationReport, 0, "aucune heure majorée ne tombe en novembre");
+});
+
+test("semaine à cheval : la majoration d'heures du mois précédent est versée en supplément", () => {
+  // Semaine du lundi 28 septembre au dimanche 4 octobre : 3 jours de 11 h en septembre, 2 jours de 7 h en octobre.
+  const d = donnees((x) => {
+    ["2026-09-28", "2026-09-29", "2026-09-30"].forEach((date) => { x.jours[date] = { depart: "21:00" }; });
+  });
+  const sep = C.calculerMois(d, 2026, 9), oct = C.calculerMois(d, 2026, 10);
+  egal(sep.totaux.complementairesMin, 720, "septembre : 12 h payées au taux normal");
+  egal(sep.totaux.majoreesMin, 0, "septembre : aucune majoration");
+  egal(oct.remuneration.reportMajoreesMin, 120, "octobre : 2 h de septembre dépassent les 45 h");
+  egal(oct.remuneration.majorationReport, 90, "supplément de 10 % sur 2 h");
+  egal(oct.totaux.majoreesMin, 0, "octobre : pas d'heure majorée propre");
+  egal(oct.remuneration.brut, 67951 + 90, "brut d'octobre");
+});
+
+test("un mois ne dépend jamais des saisies d'un mois suivant", () => {
+  const d = donnees((x) => {
+    ["2026-09-28", "2026-09-29", "2026-09-30"].forEach((date) => { x.jours[date] = { depart: "21:00" }; });
+  });
+  const avant = JSON.stringify(C.calculerMois(d, 2026, 9));
+  d.jours["2026-10-01"] = { statut: "absence_deduite" };
+  d.jours["2026-10-02"] = { depart: "22:00" };
+  egal(JSON.stringify(C.calculerMois(d, 2026, 9)), avant, "septembre inchangé");
+});
+
+test("les heures déduites ne comptent pas dans les 45 heures de la semaine", () => {
+  const d = donnees((x) => {
+    for (let j = 1; j <= 5; j++) x.parametres.contrat.planning[j] = { debut: "08:00", fin: "17:00" };
+    x.jours["2026-12-07"] = { depart: "18:00" };
+    x.jours["2026-12-11"] = { heuresDeduites: 2 };
+  });
+  const r = C.calculerMois(d, 2026, 12);
+  egal(r.totaux.majoreesMin, 0, "44 heures effectives : pas de majoration");
+  egal(r.totaux.complementairesMin, 60, "une heure complémentaire");
+});
+
+// ---------------------------------------------------------------- validation d'un mois
+
+function valider(d, annee, mois) {
+  const cle = C.cleMois(annee, mois);
+  d.mois[cle] = { ...d.mois[cle], valide: C.instantaneMois(d, annee, mois, "2027-01-05") };
+}
+
+test("mois validé : son résultat est figé, quoi qu'il arrive ensuite", () => {
+  const d = donnees((x) => {
+    x.jours["2026-12-01"] = { depart: "19:00" };
+    x.jours["2026-12-03"] = { statut: "conge_paye" };
+  });
+  const attendu = C.calculerMois(d, 2026, 12);
+  const conges = JSON.stringify(C.compteursConges(d, 2026, 12));
+  valider(d, 2026, 12);
+
+  d.parametres.contrat.tauxHoraireBrut = 5; // paramètres
+  d.parametres.baremes.forEach((b) => { b.cotisations[2].salarie = 9; }); // barème
+  d.parametres.conges.prisNonSaisis[2026] = 12; // compteurs de congés
+  d.jours["2026-11-30"] = { depart: "22:00" }; // mois voisin, même semaine
+  d.jours["2027-01-04"] = { statut: "absence_deduite" };
+  d.mois["2026-11"] = { ajustements: { regularisation: 50 } };
+
+  const apres = C.calculerMois(d, 2026, 12);
+  egal(apres.valide, true, "marqué validé");
+  for (const cle of ["remuneration", "cotisations", "totaux", "pajemploi", "indemnites", "jours", "netAPayer", "netImposable", "exoneration"]) {
+    assert.deepEqual(apres[cle], attendu[cle], cle);
+  }
+  egal(JSON.stringify(C.compteursConges(d, 2026, 12)), conges, "compteurs de congés figés");
+  egal(C.calculerMois(d, 2027, 1).remuneration.base, 75833, "un mois ouvert suit les nouveaux paramètres");
+});
+
+test("mois validé : impossible de le valider deux fois, ni avec un brut négatif", () => {
+  const d = donnees();
+  valider(d, 2026, 12);
+  assert.throws(() => C.instantaneMois(d, 2026, 12, "2027-01-06"), /déjà validé/);
+  d.mois["2027-01"] = { ajustements: { regularisation: -800 } };
+  egal(C.calculerMois(d, 2027, 1).bloquant, true, "brut négatif");
+  assert.throws(() => C.instantaneMois(d, 2027, 1, "2027-02-01"), /négatif/);
+});
+
+// ---------------------------------------------------------------- déclaration Pajemploi
+
+test("jours d'activité : mois complet, journée d'absence, heure déduite, mois hors contrat", () => {
+  egal(C.calculerMois(donnees(), 2026, 2).pajemploi.joursActivite, 22, "février complet");
+  const absence = donnees((x) => { x.jours["2026-12-01"] = { statut: "absence_deduite" }; });
+  egal(C.calculerMois(absence, 2026, 12).pajemploi.joursActivite, 21, "une journée entière déduite");
+  const partielle = donnees((x) => { x.jours["2026-12-01"] = { statut: "absence_deduite", heuresDeduites: 1 }; });
+  egal(C.calculerMois(partielle, 2026, 12).pajemploi.joursActivite, 22, "une heure déduite ne retire pas un jour");
+  const avant = C.calculerMois(donnees((x) => { x.parametres.contrat.dateDebut = "2026-03-01"; }), 2026, 2);
+  egal(avant.pajemploi.joursActivite, 0, "mois avant le début du contrat");
+  egal(avant.remuneration.brut, 0, "aucun salaire");
+  const dernierJour = C.calculerMois(donnees((x) => { x.parametres.contrat.dateDebut = "2026-12-31"; }), 2026, 12);
+  egal(dernierJour.pajemploi.joursActivite, 1, "entrée le dernier jour du mois");
+});
+
+test("repas : le nombre affiché suit les repas réellement comptés", () => {
+  const d = donnees((x) => {
+    x.parametres.indemnites.repas = 3;
+    x.jours["2026-12-01"] = { repas: false };
+  });
+  const r = C.calculerMois(d, 2026, 12);
+  egal(r.indemnites.nbRepas, 21, "22 jours d'accueil, un repas décoché");
+  egal(r.indemnites.repas, 6300, "montant");
+});
+
+// ---------------------------------------------------------------- alertes
+
+test("alertes : barème pas encore en vigueur, contrat au-delà de 45 h, salaire sous le minimum", () => {
+  assert.match(C.calculerMois(donnees(), 2025, 12).alertes.join(" "), /Aucun barème n'est en vigueur/);
+  const long = donnees((x) => { for (let j = 1; j <= 5; j++) x.parametres.contrat.planning[j] = { debut: "08:00", fin: "18:00" }; });
+  assert.match(C.calculerMois(long, 2026, 12).alertes.join(" "), /plus de 45 h par semaine/);
+  const bas = donnees((x) => { x.parametres.contrat.tauxHoraireBrut = 3; });
+  assert.match(C.calculerMois(bas, 2026, 2).alertes.join(" "), /minimum conventionnel \(3,64 €\)/);
+  egal(C.calculerMois(donnees(), 2026, 12).alertes.length, 0, "aucune alerte dans le cas normal");
+});
+
+test("alerte d'entretien : 3,40 € pour 7 h 45 est un centime sous le minimum", () => {
+  const d = donnees((x) => { x.jours["2026-12-01"] = { arrivee: "09:15" }; });
+  const alertes = C.calculerMois(d, 2026, 12).alertes;
+  egal(alertes.length, 1, "une alerte");
+  assert.match(alertes[0], /3,40 € pour 7 h 45 de présence, sous le minimum conventionnel de 3,41 €/);
+});
+
+// ---------------------------------------------------------------- données et affichage
+
+test("un fichier ancien est complété, un fichier invalide est refusé", () => {
+  const ancien = { parametres: { contrat: { tauxHoraireBrut: 5, type: "CDI", arrondiTravailMinutes: 60, planning: { 1: null } } }, jours: {} };
+  const d = normaliser(ancien);
   egal(d.parametres.contrat.tauxHoraireBrut, 5, "valeur conservée");
   egal(d.parametres.contrat.planning[1], null, "jour désactivé conservé");
   egal(d.parametres.contrat.planning[2].debut, "10:00", "jour manquant complété");
   egal(d.parametres.baremes.length, 3, "barèmes ajoutés");
-  assert.throws(() => normaliser({ autre: 1 }));
+  egal(ancien.mois, undefined, "le contenu d'origine n'est pas modifié");
+  egal(C.calculerMois(d, 2026, 12).remuneration.base, 60667, "le calcul fonctionne (4 jours de 7 h à 5 €)");
+
+  const valideAncien = normaliser({ parametres: {}, jours: { "2026-12-01": { depart: "18:40" } }, mois: { "2026-12": { ajustements: { acompte: 50 }, valide: { le: "2026-12-31", parametres: parametresParDefaut() } } } });
+  egal(valideAncien.mois["2026-12"].valide, undefined, "un mois validé par une ancienne version est rouvert");
+  egal(valideAncien.mois["2026-12"].ajustements.acompte, 50, "ses éléments sont conservés");
+  egal(C.calculerMois(valideAncien, 2026, 12).totaux.complementairesMin, 105, "ses saisies aussi, recalculées au quart d'heure");
+
+  const sain = normaliser({ parametres: { contrat: null, indemnites: "x" } });
+  egal(sain.parametres.contrat.tauxHoraireBrut, 4.4803, "une rubrique vide reprend les valeurs par défaut");
+  assert.throws(() => normaliser({ autre: 1 }), /pas un fichier de l'outil/);
+  assert.throws(() => normaliser({ version: 99, parametres: {} }), /version plus récente/);
+  assert.throws(() => normaliser({ parametres: { baremes: [{ depuis: "2026-01-01" }] } }), /cotisations/);
+  assert.throws(() => normaliser({ parametres: {}, jours: [] }), /jours saisis/);
+  assert.throws(() => normaliser({ parametres: {}, mois: { "2026-12": { valide: { parametres: null } } } }), /mois validé/);
+});
+
+test("un statut inconnu dans les données est ignoré", () => {
+  egal(jour("2026-12-01", { statut: '"><img src=x>' }).statut, "accueil");
+});
+
+test("regroupement des congés : seul un week-end ne coupe pas une période", () => {
+  egal(periodes(["2026-12-07", "2026-12-09"]), "le 07/12, le 09/12", "lundi et mercredi restent séparés");
+  egal(periodes(["2026-12-04", "2026-12-07", "2026-12-08"]), "du 04/12 au 08/12", "vendredi, lundi, mardi");
+  egal(periodes(["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]), "du 28/12 au 31/12");
 });

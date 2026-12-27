@@ -7,6 +7,7 @@
  */
 
 const CLE = "paie-nounou:donnees";
+const CLE_REJET = "paie-nounou:donnees-illisibles";
 const BASE = "paie-nounou";
 const MAGASIN = "fichier";
 
@@ -14,12 +15,23 @@ let poignee = null; // FileSystemFileHandle du fichier lié
 
 // ---------------------------------------------------------------- navigateur
 
-export function chargerLocal() {
+// Renvoie le texte enregistré dans le navigateur, ou null s'il n'y a rien
+// (ou si le stockage est inaccessible).
+export function lireLocal() {
   try {
-    const texte = localStorage.getItem(CLE);
-    return texte ? JSON.parse(texte) : null;
+    return localStorage.getItem(CLE);
   } catch {
     return null;
+  }
+}
+
+// Met de côté un contenu illisible au lieu de le perdre : il reste récupérable
+// à la main depuis les outils du navigateur.
+export function mettreDeCote(texte) {
+  try {
+    localStorage.setItem(CLE_REJET, texte);
+  } catch {
+    // stockage indisponible
   }
 }
 
@@ -122,15 +134,16 @@ export async function creerFichier(donnees) {
 export async function ouvrirFichier() {
   const [choisie] = await window.showOpenFilePicker({ types: TYPES });
   if ((await choisie.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("L'accès en écriture au fichier a été refusé.");
-  const contenu = JSON.parse(await (await choisie.getFile()).text());
+  const texte = await (await choisie.getFile()).text();
   poignee = choisie;
   await memoriser(poignee);
-  return contenu;
+  return texte;
 }
 
+// Texte brut du fichier lié. Une erreur de lecture est remontée telle quelle :
+// l'appelant ne doit surtout pas la confondre avec un fichier vide.
 export async function lireFichier() {
-  const texte = await (await poignee.getFile()).text();
-  return texte.trim() ? JSON.parse(texte) : null;
+  return (await poignee.getFile()).text();
 }
 
 export async function ecrireFichier(donnees) {

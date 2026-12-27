@@ -3,7 +3,7 @@
 
 import { ajouterJours, cleMois, iso, joursDansMois } from "./dates.js";
 import { montantMinutes } from "./unites.js";
-import { STATUTS, mensualisation, parametresPour } from "./contrat.js";
+import { STATUTS, debutContrat, mensualisation, parametresPour } from "./contrat.js";
 import { calculerMois } from "./mois.js";
 
 // Année du 1er juin qui ouvre la période de référence contenant le mois donné
@@ -21,8 +21,10 @@ function moisDeLaPeriode(anneeDebut) {
   return liste;
 }
 
+// Vrai si le contrat a commencé au plus tard pendant ce mois
 function dansContrat(contrat, m) {
-  return !(contrat.dateDebut && m.dernier < contrat.dateDebut) && !(contrat.dateFin && m.premier > contrat.dateFin);
+  const debut = debutContrat(contrat);
+  return !(debut && m.dernier < debut);
 }
 
 /*
@@ -33,6 +35,9 @@ function dansContrat(contrat, m) {
  * complète de congé = 6 jours ouvrables).
  */
 export function compteursConges(donnees, annee, mois) {
+  const fige = donnees.mois && donnees.mois[cleMois(annee, mois)] && donnees.mois[cleMois(annee, mois)].valide;
+  if (fige && fige.conges) return fige.conges;
+
   const params = parametresPour(donnees, cleMois(annee, mois));
   const contrat = params.contrat;
   const anneePeriode = debutPeriode(annee, mois);
@@ -72,7 +77,7 @@ export function aideCongesPayes(donnees, anneeFin) {
   moisDeLaPeriode(anneeFin - 1).filter((m) => dansContrat(contrat, m)).forEach((m) => {
     const cle = cleMois(m.annee, m.mois);
     moisComptes++;
-    brutReference += calculerMois(donnees, m.annee, m.mois, { sansPrecarite: true }).remuneration.brut;
+    brutReference += calculerMois(donnees, m.annee, m.mois).remuneration.brut;
     if ((donnees.mois && donnees.mois[cle]) || datesSaisies.some((d) => d.slice(0, 7) === cle)) moisSaisis++;
   });
   const mens = mensualisation(contrat);

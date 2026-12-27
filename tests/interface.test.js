@@ -1,14 +1,14 @@
 /*
- * Tests de l'interface : le fichier construit (dist/index.html) est chargé dans
+ * Tests de l'interface : le fichier construit (dist/nounou.html) est chargé dans
  * un navigateur simulé (jsdom), puis on y joue des scénarios d'utilisation.
- * « npm test » reconstruit dist/index.html avant de lancer ces tests.
+ * « npm test » reconstruit dist/nounou.html avant de lancer ces tests.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { JSDOM, VirtualConsole } from "jsdom";
 
-const PAGE = readFileSync(new URL("../dist/index.html", import.meta.url), "utf8");
+const PAGE = readFileSync(new URL("../dist/nounou.html", import.meta.url), "utf8");
 const CLE = "paie-nounou:donnees";
 const attendre = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
 
@@ -38,6 +38,7 @@ function ouvrir(ancre = "#mois/2026-12", preparer = () => {}) {
     existe: (selecteur) => !!d.querySelector(selecteur),
     texte: (selecteur) => un(selecteur).textContent,
     cliquer: (cible) => (typeof cible === "string" ? un(cible) : cible).dispatchEvent(new w.MouseEvent("click", { bubbles: true })),
+    touche: (selecteur, key) => un(selecteur).dispatchEvent(new w.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })),
     changer(selecteur, valeur) {
       const champ = un(selecteur);
       if (champ.type === "checkbox") champ.checked = valeur;
@@ -65,14 +66,63 @@ test("écran Mois : affichage initial de décembre 2026", () => {
 test("écran Mois : la saisie recalcule sans reconstruire les champs", () => {
   const a = ouvrir();
   const depart = a.changer(jour("2026-12-01", "depart"), "18:40");
-  assert.equal(a.texte(cellule("2026-12-01", "comp")), "2 h");
+  assert.equal(a.texte(cellule("2026-12-01", "comp")), "1h45", "heures en plus au quart d'heure");
+  assert.equal(a.texte(cellule("2026-12-01", "travail")), "8h45");
   assert.equal(a.texte(cellule("2026-12-01", "presence")), "8h45");
   assert.match(a.texte(cellule("2026-12-01", "entretien")), /^3,85/);
   assert.equal(depart.value, "18:40", "le champ n'est pas touché pendant la frappe");
   depart.dispatchEvent(new a.w.FocusEvent("focusout", { bubbles: true }));
   assert.equal(depart.value, "18:45", "en quittant le champ, l'heure est ramenée au quart d'heure");
   assert.equal(a.sauve().jours["2026-12-01"].depart, "18:45");
-  assert.match(a.texte("#resume"), /Heures complémentaires\s*2/);
+  assert.match(a.texte("#resume"), /Heures complémentaires \(1h45 arrondies\)\s*2/, "arrondi à l'heure pour Pajemploi seulement");
+  assert.match(a.texte("#resume"), /Heures complémentaires non prévues au contrat\s*7,84/, "payé 1,75 h");
+  assert.deepEqual(a.erreurs, []);
+});
+
+test("écran Mois : un départ anticipé garde les 7 heures, un férié chômé est payé", () => {
+  const a = ouvrir();
+  a.changer(jour("2026-12-01", "depart"), "16:30");
+  assert.equal(a.texte(cellule("2026-12-01", "travail")), "7h00");
+  assert.equal(a.texte(cellule("2026-12-01", "presence")), "6h30");
+  assert.equal(a.texte(cellule("2026-12-01", "comp")), "");
+  assert.equal(a.texte(cellule("2026-12-25", "travail")), "7h00", "Noël : 7 heures payées sans accueil");
+  assert.equal(a.texte(cellule("2026-12-25", "entretien")), "");
+  assert.match(a.texte("#resume"), /Heures payées sans accueil[^0-9]*7h00/);
+  assert.match(a.texte("#resume"), /Salaire brut\s*679,51/);
+  assert.deepEqual(a.erreurs, []);
+});
+
+test("écran Mois : la flèche du bas avance d'un quart d'heure, celle du haut recule", () => {
+  const a = ouvrir();
+  const depart = a.un(jour("2026-12-01", "depart"));
+  a.touche(jour("2026-12-01", "depart"), "ArrowDown");
+  assert.equal(depart.value, "17:15");
+  a.touche(jour("2026-12-01", "depart"), "ArrowDown");
+  assert.equal(depart.value, "17:30");
+  assert.equal(a.texte(cellule("2026-12-01", "comp")), "0h30", "le calcul suit");
+  a.touche(jour("2026-12-01", "depart"), "ArrowUp");
+  assert.equal(depart.value, "17:15");
+  assert.equal(a.sauve().jours["2026-12-01"].depart, "17:15");
+  depart.value = "17:20";
+  a.touche(jour("2026-12-01", "depart"), "ArrowUp");
+  assert.equal(depart.value, "17:15", "depuis une heure hors quart d'heure, on rejoint le quart d'heure voisin");
+  assert.deepEqual(a.erreurs, []);
+});
+
+test("écran Mois : réinitialiser le mois", () => {
+  const a = ouvrir();
+  a.changer(jour("2026-12-01", "depart"), "19:00");
+  a.changer(jour("2026-12-02", "statut"), "conge_paye");
+  a.changer('[data-ajustement="regularisation"]', "12.5");
+  a.cliquer('[data-action="mois-suivant"]');
+  a.changer(jour("2027-01-04", "depart"), "18:00");
+  a.cliquer('[data-action="mois-precedent"]');
+  a.cliquer('[data-action="reinitialiser"]');
+  assert.equal(a.un(jour("2026-12-01", "depart")).value, "17:00");
+  assert.equal(a.un(jour("2026-12-02", "statut")).value, "accueil");
+  assert.equal(a.un('[data-ajustement="regularisation"]').value, "");
+  assert.deepEqual(Object.keys(a.sauve().jours), ["2027-01-04"], "les autres mois ne sont pas touchés");
+  assert.equal(a.sauve().mois["2026-12"], undefined);
   assert.deepEqual(a.erreurs, []);
 });
 
@@ -81,6 +131,7 @@ test("écran Mois : statuts, heures déduites et éléments du mois", () => {
   a.changer(jour("2026-12-02", "statut"), "conge_paye");
   assert.ok(!a.existe(jour("2026-12-02", "depart")), "pas d'horaires un jour de congé");
   a.changer(jour("2026-12-03", "statut"), "absence_deduite");
+  assert.ok(a.texte(jour("2026-12-03", "motif")).includes("Enfant malade (non accueilli)"));
   a.changer(jour("2026-12-03", "motif"), "Congé sans solde");
   assert.match(a.texte("#resume"), /29,54/, "retenue pour une journée d'absence");
   a.changer(jour("2026-12-25", "statut"), "ferie");
@@ -95,8 +146,8 @@ test("écran Mois : statuts, heures déduites et éléments du mois", () => {
 test("écran Bulletin", () => {
   const a = ouvrir("#bulletin/2026-12", (w) => {
     w.localStorage.setItem(CLE, JSON.stringify({
-      parametres: { salarie: { nom: "DURAND <b>Sophie</b>", tauxPas: 5 } },
-      jours: { "2026-12-02": { statut: "conge_paye" } },
+      parametres: { salarie: { nom: "DURAND <b>Sophie</b>", tauxPas: 5 }, enfant: { nom: "Léa", dateNaissance: "<i>x</i>" }, contrat: { dateDebut: "<u>y</u>" } },
+      jours: { "2026-12-02": { statut: "conge_paye" }, "2026-12-03": { statut: '"><s>z</s>' } },
       mois: { "2026-12": { ajustements: { datePaiement: "2027-01-05" } } },
     }));
   });
@@ -110,6 +161,7 @@ test("écran Bulletin", () => {
   assert.equal(a.tous(".b-calendrier tr").length, 16, "deux bandes de huit rangs");
   assert.equal(a.tous(".b-calendrier tbody:first-child tr.b-jours td").length, 16, "seize colonnes de jours");
   assert.ok(!a.existe(".b-parties b"), "le nom saisi est échappé");
+  assert.ok(!a.existe(".bulletin i") && !a.existe(".bulletin u") && !a.existe(".bulletin s"), "dates et statuts venus du fichier ne passent pas en HTML");
   assert.match(a.texte(".b-parties"), /DURAND <b>Sophie<\/b>/);
   a.cliquer('[data-action="imprimer"]');
   assert.equal(a.w.imprime, true);
@@ -144,22 +196,82 @@ test("écran Paramètres : contrat, grille d'entretien, barèmes", () => {
   assert.deepEqual(a.erreurs, []);
 });
 
-test("validation d'un mois : il est figé et garde ses paramètres", () => {
+test("validation d'un mois : plus rien ne peut le modifier", () => {
   const a = ouvrir();
+  a.changer(jour("2026-12-01", "depart"), "19:00");
+  a.cliquer('[data-action="aide-cp"]');
+  assert.ok(a.existe('[data-action="reporter-cp"]'), "le report des congés est proposé tant que le mois est ouvert");
   a.cliquer('[data-action="valider"]');
-  assert.equal(a.tous("table.jours input:not(:disabled), table.jours select:not(:disabled)").length, 0);
+  const net = () => a.texte("#resume").match(/Net à payer\s*([\d\s,]+€)/)[1];
+  const fige = net();
+  assert.equal(a.tous("table.jours input:not(:disabled), table.jours select:not(:disabled)").length, 0, "saisie désactivée");
+  assert.ok(!a.existe('[data-action="aide-cp"]') && !a.existe('[data-action="reporter-cp"]') && !a.existe('[data-action="reinitialiser"]'));
   assert.equal(a.sauve().mois["2026-12"].valide.parametres.baremes.length, 1, "seul le barème du mois est conservé");
+  assert.equal(a.sauve().mois["2026-12"].valide.resultat.remuneration.brut, 67951 + 896, "le résultat est enregistré");
+
+  // Paramètres, puis saisie dans le mois voisin : le mois validé ne bouge pas.
   a.cliquer('nav [data-vue="parametres"]');
   a.changer('[data-chemin="contrat.tauxHoraireBrut"]', "5");
   a.cliquer('nav [data-vue="mois"]');
-  assert.match(a.texte("#resume"), /Salaire de base brut mensuel\s*679,51/, "le mois validé ne change pas");
   a.cliquer('[data-action="mois-suivant"]');
   assert.equal(a.texte(".barre-mois h1"), "Janvier 2027");
   assert.match(a.texte("#resume"), /Salaire de base brut mensuel\s*758,33/, "le mois ouvert suit les nouveaux paramètres");
+  a.changer(jour("2027-01-04", "statut"), "absence_deduite");
   a.cliquer('[data-action="mois-precedent"]');
+  assert.equal(net(), fige);
+  assert.match(a.texte("#resume"), /Salaire de base brut mensuel\s*679,51/);
+
   a.cliquer('[data-action="rouvrir"]');
   assert.equal(a.sauve().mois["2026-12"].valide, undefined);
+  assert.notEqual(net(), fige, "rouvert, il est recalculé avec les paramètres actuels");
   assert.deepEqual(a.erreurs, []);
+});
+
+test("un brut négatif empêche la validation", () => {
+  const a = ouvrir();
+  a.changer('[data-ajustement="regularisation"]', "-800");
+  a.cliquer('[data-action="valider"]');
+  assert.equal(a.sauve().mois["2026-12"].valide, undefined);
+  assert.match(a.erreurs.join(" "), /négatif/);
+});
+
+// Dépose un « fichier » dans le champ d'import de l'écran Données.
+async function importer(a, texte) {
+  const champ = a.un("#fichier-import");
+  Object.defineProperty(champ, "files", { configurable: true, value: [{ text: async () => texte }] });
+  champ.dispatchEvent(new a.w.Event("change", { bubbles: true }));
+  await attendre(20);
+}
+
+test("import : un fichier invalide est refusé et les données sont conservées", async () => {
+  const a = ouvrir("#mois/2026-12");
+  a.changer(jour("2026-12-01", "depart"), "19:00");
+  a.cliquer('nav [data-vue="donnees"]');
+  const avant = a.w.localStorage.getItem(CLE);
+  for (const texte of ["pas du json", '{"autre":1}', '{"parametres":{"baremes":[{"depuis":"2026-01-01"}]}}', '{"version":9,"parametres":{}}']) {
+    await importer(a, texte);
+  }
+  assert.equal(a.w.localStorage.getItem(CLE), avant, "rien n'a changé");
+  assert.equal(a.erreurs.filter((e) => /Import impossible/.test(e)).length, 4, "quatre refus signalés");
+  a.erreurs.length = 0;
+
+  let questions = 0;
+  a.w.confirm = () => { questions++; return true; };
+  await importer(a, '{"parametres":{"contrat":{"tauxHoraireBrut":6}},"jours":{}}');
+  assert.equal(questions, 1, "une confirmation est demandée avant de remplacer");
+  assert.equal(a.sauve().parametres.contrat.tauxHoraireBrut, 6, "un fichier valide est importé");
+  a.cliquer('nav [data-vue="mois"]');
+  assert.equal(a.un(jour("2026-12-01", "depart")).value, "17:00");
+  assert.deepEqual(a.erreurs, []);
+});
+
+test("import : la confirmation est demandée même si seuls les paramètres ont été modifiés", async () => {
+  const a = ouvrir("#parametres/2026-12");
+  a.changer('[data-chemin="employeur.nom"]', "MARTIN Claire");
+  a.cliquer('nav [data-vue="donnees"]');
+  a.w.confirm = () => false;
+  await importer(a, '{"parametres":{},"jours":{}}');
+  assert.equal(a.sauve().parametres.employeur.nom, "MARTIN Claire", "refus : les paramètres sont conservés");
 });
 
 test("les données sont retrouvées à la réouverture", () => {
@@ -171,16 +283,140 @@ test("les données sont retrouvées à la réouverture", () => {
 
 // Fichier simulé, à la manière de l'API File System Access de Chrome et Edge
 function fauxFichier(nom, contenu) {
-  const f = { name: nom, contenu, ecritures: 0 };
+  const f = { name: nom, contenu, ecritures: 0, lectureEnPanne: false, lenteurs: [] };
   f.queryPermission = async () => "granted";
   f.requestPermission = async () => "granted";
-  f.getFile = async () => ({ text: async () => f.contenu });
+  f.getFile = async () => {
+    if (f.lectureEnPanne) throw new Error("fichier indisponible");
+    return { text: async () => f.contenu };
+  };
   f.createWritable = async () => {
     let tampon = "";
-    return { write: async (texte) => { tampon += texte; }, close: async () => { f.contenu = tampon; f.ecritures++; } };
+    const lenteur = f.lenteurs.shift() || 0; // durée de cette écriture, en millisecondes
+    return { write: async (texte) => { tampon += texte; }, close: async () => { await attendre(lenteur); f.contenu = tampon; f.ecritures++; } };
   };
   return f;
 }
+
+// IndexedDB minimale : de quoi mémoriser le lien vers le fichier d'une ouverture à l'autre.
+function fausseBase(lien) {
+  const magasin = new Map(lien ? [["poignee", lien]] : []);
+  const requete = (resultat) => {
+    const r = { result: resultat };
+    setTimeout(() => r.onsuccess && r.onsuccess(), 0);
+    return r;
+  };
+  const base = {
+    createObjectStore() {},
+    transaction() {
+      const t = { objectStore: () => ({ get: (cle) => requete(magasin.get(cle)), put: (v, cle) => { magasin.set(cle, v); return requete(); }, delete: (cle) => { magasin.delete(cle); return requete(); } }) };
+      setTimeout(() => t.oncomplete && t.oncomplete(), 0);
+      return t;
+    },
+  };
+  return { open: () => requete(base) };
+}
+
+// Ouvre l'application avec un fichier déjà lié lors d'une ouverture précédente.
+async function ouvrirAvecFichier(fichier, local, confirmer = true) {
+  const a = ouvrir("#mois/2026-12", (w) => {
+    w.showSaveFilePicker = async () => fichier;
+    w.showOpenFilePicker = async () => [fichier];
+    w.indexedDB = fausseBase(fichier);
+    w.confirm = () => confirmer;
+    if (local) w.localStorage.setItem(CLE, JSON.stringify(local));
+  });
+  await attendre(60);
+  return a;
+}
+
+const contenuFichier = (date, depart) => JSON.stringify({ modifieLe: date, parametres: {}, jours: { "2026-12-01": { depart } }, mois: {} });
+
+test("fichier lié : une lecture en échec ne provoque aucune écriture", async () => {
+  const f = fauxFichier("nounou.json", contenuFichier("2026-12-20T10:00:00.000Z", "20:00"));
+  f.lectureEnPanne = true;
+  const a = await ouvrirAvecFichier(f, { modifieLe: "2026-12-25T10:00:00.000Z", parametres: {}, jours: {}, mois: {} });
+  assert.equal(f.ecritures, 0, "le fichier n'est pas écrasé");
+  assert.match(a.texte("#etat-sauvegarde"), /n'est pas reconnecté : lecture impossible/);
+  a.changer(jour("2026-12-02", "depart"), "19:00");
+  await attendre(600);
+  assert.equal(f.ecritures, 0, "aucune écriture tant que le fichier n'est pas relu");
+  assert.equal(a.sauve().jours["2026-12-02"].depart, "19:00", "la saisie reste enregistrée dans le navigateur");
+
+  f.lectureEnPanne = false;
+  a.cliquer('[data-action="reconnecter-entete"]');
+  await attendre(60);
+  assert.match(a.texte("#etat-sauvegarde"), /Enregistré dans nounou\.json/);
+  assert.equal(JSON.parse(f.contenu).jours["2026-12-02"].depart, "19:00", "une fois relu, le navigateur plus récent est écrit");
+});
+
+test("fichier lié : un contenu illisible n'est pas écrasé", async () => {
+  const f = fauxFichier("nounou.json", '{"parametres": {"contrat"');
+  const a = await ouvrirAvecFichier(f, { modifieLe: "2026-12-25T10:00:00.000Z", parametres: {}, jours: {}, mois: {} });
+  assert.equal(f.ecritures, 0);
+  assert.equal(f.contenu, '{"parametres": {"contrat"');
+  assert.match(a.texte("#etat-sauvegarde"), /n'est pas lisible par l'outil/);
+});
+
+test("fichier lié : un navigateur vierge reprend le fichier, même non daté", async () => {
+  const f = fauxFichier("nounou.json", JSON.stringify({ parametres: {}, jours: { "2026-12-01": { depart: "20:00" } }, mois: {} }));
+  const a = await ouvrirAvecFichier(f, null);
+  assert.equal(f.ecritures, 0, "le fichier n'est pas réécrit");
+  assert.equal(a.un(jour("2026-12-01", "depart")).value, "20:00", "ses données sont affichées");
+});
+
+test("fichier lié : le plus récent des deux l'emporte", async () => {
+  const ancien = fauxFichier("nounou.json", contenuFichier("2026-12-20T10:00:00.000Z", "20:00"));
+  const a = await ouvrirAvecFichier(ancien, { modifieLe: "2026-12-25T10:00:00.000Z", parametres: {}, jours: { "2026-12-01": { depart: "18:00" } }, mois: {} });
+  assert.equal(a.un(jour("2026-12-01", "depart")).value, "18:00", "navigateur plus récent : conservé");
+  assert.equal(JSON.parse(ancien.contenu).jours["2026-12-01"].depart, "18:00", "et écrit dans le fichier");
+
+  const recent = fauxFichier("nounou.json", contenuFichier("2026-12-26T10:00:00.000Z", "20:00"));
+  const b = await ouvrirAvecFichier(recent, { modifieLe: "2026-12-25T10:00:00.000Z", parametres: {}, jours: { "2026-12-01": { depart: "18:00" } }, mois: {} });
+  assert.equal(b.un(jour("2026-12-01", "depart")).value, "20:00", "fichier plus récent : chargé");
+  assert.equal(recent.ecritures, 0);
+});
+
+test("fichier lié : sans date pour départager, rien n'est écrit sans accord", async () => {
+  const local = { modifieLe: "2026-12-25T10:00:00.000Z", parametres: {}, jours: { "2026-12-01": { depart: "18:00" } }, mois: {} };
+  const f = fauxFichier("nounou.json", JSON.stringify({ parametres: {}, jours: { "2026-12-01": { depart: "20:00" } }, mois: {} }));
+  const refus = await ouvrirAvecFichier(f, local, false);
+  assert.equal(f.ecritures, 0, "refus : le fichier reste intact");
+  assert.equal(refus.un(jour("2026-12-01", "depart")).value, "18:00", "et le navigateur aussi");
+  assert.match(refus.texte("#etat-sauvegarde"), /n'est plus lié/);
+
+  const accord = await ouvrirAvecFichier(f, local, true);
+  assert.equal(accord.un(jour("2026-12-01", "depart")).value, "20:00", "accord : les données du fichier sont chargées");
+});
+
+test("fichier lié : une écriture lente ne peut pas écraser une plus récente", async () => {
+  const f = fauxFichier("nounou.json", "");
+  const a = ouvrir("#donnees/2026-12", (w) => { w.showSaveFilePicker = async () => f; w.showOpenFilePicker = async () => [f]; });
+  a.cliquer('[data-action="creer-fichier"]');
+  await attendre(50);
+  a.cliquer('nav [data-vue="mois"]');
+  f.lenteurs = [500, 0]; // la première écriture dure longtemps, la suivante est immédiate
+  a.changer(jour("2026-12-01", "depart"), "18:00");
+  await attendre(450); // la première écriture est en cours
+  a.changer(jour("2026-12-01", "depart"), "19:00");
+  assert.match(a.texte("#etat-sauvegarde"), /Enregistrement dans nounou\.json/, "pas encore annoncé comme enregistré");
+  await attendre(1200);
+  assert.equal(JSON.parse(f.contenu).jours["2026-12-01"].depart, "19:00", "le fichier contient la dernière saisie");
+  assert.match(a.texte("#etat-sauvegarde"), /Enregistré dans nounou\.json/);
+});
+
+test("échec d'écriture du fichier : il est affiché, pas masqué par « Enregistré »", async () => {
+  const f = fauxFichier("nounou.json", "");
+  const a = ouvrir("#donnees/2026-12", (w) => { w.showSaveFilePicker = async () => f; w.showOpenFilePicker = async () => [f]; });
+  a.cliquer('[data-action="creer-fichier"]');
+  await attendre(50);
+  f.createWritable = async () => { throw new Error("disque plein"); };
+  a.cliquer('nav [data-vue="mois"]');
+  a.changer(jour("2026-12-01", "depart"), "18:00");
+  await attendre(600);
+  assert.match(a.texte("#etat-sauvegarde"), /Non enregistré dans nounou\.json : disque plein/);
+  assert.doesNotMatch(a.texte("#etat-sauvegarde"), /^Enregistré/);
+});
 
 test("fichier de données lié : création, écriture regroupée, ouverture d'un fichier existant", async () => {
   const nouveau = fauxFichier("nounou.json", "");

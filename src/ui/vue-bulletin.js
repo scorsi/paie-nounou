@@ -6,7 +6,8 @@ import { libellePalier, lignesRemuneration } from "./lignes.js";
 
 const S = C.STATUTS;
 const CODES = { [S.FERIE]: "F", [S.CONGE_PAYE]: "CP", [S.ABSENCE_PAYEE]: "AR", [S.ABSENCE_DEDUITE]: "AD", [S.HORS_CONTRAT]: "–" };
-const LEGENDE = "F : férié chômé · FT : férié travaillé · CP : congé payé · AR : absence rémunérée · AD : absence déduite";
+const LEGENDE = "F : férié chômé · FT : férié travaillé · CP : congé payé · AR : absence rémunérée · AD : absence déduite. " +
+  "Les heures d'un férié chômé, d'un congé payé ou d'une absence rémunérée sont celles du planning : elles sont payées sans accueil.";
 
 const texte = (valeur) => h(valeur).replace(/\n/g, "<br>");
 const montant = (centimes) => nombre(centimes / 100);
@@ -28,7 +29,7 @@ function bande(jours) {
   return rang("Jour", (j) => JOURS[j.jourSemaine].slice(0, 2) + "<br><b>" + +j.date.slice(8) + "</b>", "b-jours") +
     rang("Arrivée", accueil((j) => j.arrivee)) +
     rang("Départ", accueil((j) => j.depart)) +
-    rang("Heures planning ou réelles", accueil((j) => heures(j.travailMin)), "fort") +
+    rang("Heures planning ou réelles", (j) => (j.statut === S.ACCUEIL ? heures(j.travailMin) : j.payeMin ? heures(j.payeMin) : ""), "fort") +
     rang("dont complémentaires", (j) => (j.complementairesMin ? heures(j.complementairesMin) : "")) +
     rang("dont majorées", (j) => (j.majoreesMin ? heures(j.majoreesMin) : "")) +
     rang("Entretien (€)", accueil((j) => montant(j.entretien))) +
@@ -43,7 +44,7 @@ function blocParties(r) {
   return '<div class="b-parties"><section><h2>Employeur</h2><dl>' +
     ligne("Nom, prénom", texte(e.nom)) +
     ligne("Adresse", texte(e.adresse)) +
-    ligne("Enfant accueilli", texte(enfant.nom) + (enfant.dateNaissance ? " (né(e) le " + dateFr(enfant.dateNaissance) + ")" : "")) +
+    ligne("Enfant accueilli", texte(enfant.nom) + (dateFr(enfant.dateNaissance) ? " (né(e) le " + dateFr(enfant.dateNaissance) + ")" : "")) +
     ligne("N° Pajemploi", texte(e.numeroPajemploi)) +
     "</dl></section><section><h2>Salarié(e)</h2><dl>" +
     ligne("Nom, prénom", texte(s.nom)) +
@@ -51,7 +52,7 @@ function blocParties(r) {
     ligne("Emploi occupé", texte(s.emploi)) +
     ligne("N° salarié(e)", texte(s.numeroSalarie)) +
     ligne("N° Sécurité sociale", texte(s.numeroSecu)) +
-    ligne("Contrat", c.type + (c.dateDebut ? ", entrée le " + dateFr(c.dateDebut) : "") + (c.dateFin ? ", fin le " + dateFr(c.dateFin) : "")) +
+    ligne("Contrat", "CDI" + (dateFr(c.dateDebut) ? ", entrée le " + dateFr(c.dateDebut) : "")) +
     "</dl></section></div>";
 }
 
@@ -87,7 +88,7 @@ function blocCotisations(r) {
 }
 
 function blocIndemnites(r) {
-  const ind = r.indemnites, p = r.parametres.indemnites, t = r.totaux;
+  const ind = r.indemnites, p = r.parametres.indemnites;
   const ligne = (libelle, base, nb, somme) =>
     "<tr><td>" + libelle + '</td><td class="num">' + base + '</td><td class="num">' + nb + '</td><td class="num">' + (somme ? montant(somme) : "") + "</td></tr>";
   const entretien = ind.paliersEntretien.length
@@ -95,8 +96,8 @@ function blocIndemnites(r) {
     : ligne("Indemnités d'entretien", "", "", 0);
   return '<table class="b-table"><thead><tr><th>Indemnités d\'entretien, nourriture et transport</th><th>Base</th><th>Nombre</th><th>Montant</th></tr></thead><tbody>' +
     entretien +
-    ligne("Indemnités de repas", nombre(p.repas), ind.repas ? t.joursAccueil : "", ind.repas) +
-    ligne("Indemnités de goûter", nombre(p.gouter), ind.gouter ? t.joursAccueil : "", ind.gouter) +
+    ligne("Indemnités de repas", nombre(p.repas), ind.nbRepas || "", ind.repas) +
+    ligne("Indemnités de goûter", nombre(p.gouter), ind.nbGouters || "", ind.gouter) +
     ligne("Indemnités kilométriques", nombre(p.km, 3), ind.kmNombre ? nombre(ind.kmNombre, 1) : "", ind.km) +
     (ind.rupture ? ligne("Indemnité de rupture", "", "", ind.rupture) : "") +
     (ind.divers ? ligne("Divers", "", "", ind.divers) : "") +
@@ -143,7 +144,7 @@ export function htmlBulletin(r, compteurs) {
   const aDesEstimations = [a.exonerationPajemploi, a.netImposablePajemploi].some((v) => v === undefined || v === "");
   return '<article class="bulletin">' +
     '<header class="b-titre"><h1>Bulletin de salaire</h1><p>' + titreMois(r.annee, r.mois) + " — période du " + dateFr(r.debut) + " au " + dateFr(r.fin) +
-    (a.datePaiement ? " — payé le " + dateFr(a.datePaiement) : "") + "</p></header>" +
+    (dateFr(a.datePaiement) ? " — payé le " + dateFr(a.datePaiement) : "") + "</p></header>" +
     '<p class="b-convention">Convention collective nationale des particuliers employeurs et de l\'emploi à domicile (IDCC 3239) — ' +
     "Assistant maternel agréé — Code NAF 88.91A — Déclaration : Urssaf service Pajemploi</p>" +
     blocParties(r) +

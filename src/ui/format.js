@@ -1,6 +1,6 @@
 // Mise en forme des valeurs pour l'affichage.
 
-import { deux } from "../calcul/index.js";
+import { deux, jourSemaine } from "../calcul/index.js";
 
 export const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 export const JOURS = ["", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
@@ -37,8 +37,11 @@ export function heures(minutes) {
   return minutes % 60 === 0 ? String(minutes / 60) : nombre(minutes / 60);
 }
 
+// "2026-12-25" → "25/12/2026". Toute autre valeur donne une chaîne vide : le
+// résultat peut donc être inséré tel quel dans la page.
 export function dateFr(iso) {
-  return iso ? iso.split("-").reverse().join("/") : "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? ""));
+  return m ? m[3] + "/" + m[2] + "/" + m[1] : "";
 }
 
 export function titreMois(annee, mois) {
@@ -46,13 +49,18 @@ export function titreMois(annee, mois) {
   return nom.charAt(0).toUpperCase() + nom.slice(1) + " " + annee;
 }
 
-// Regroupe des dates en périodes : "du 28/12 au 31/12". Un week-end ne coupe pas la période.
+// Vrai si seuls un samedi et un dimanche séparent les deux dates (ou rien).
+function seSuivent(avant, apres) {
+  const ecart = Math.round((Date.parse(apres) - Date.parse(avant)) / 86400000);
+  return ecart === 1 || (ecart === 3 && jourSemaine(avant) === 5);
+}
+
+// Regroupe des dates en périodes : "du 28/12 au 31/12". Seul un week-end ne coupe pas la période.
 export function periodes(dates) {
   const groupes = [];
   dates.slice().sort().forEach((date) => {
     const dernier = groupes[groupes.length - 1];
-    const ecart = dernier ? (Date.parse(date) - Date.parse(dernier.fin)) / 86400000 : Infinity;
-    if (ecart <= 3) dernier.fin = date;
+    if (dernier && seSuivent(dernier.fin, date)) dernier.fin = date;
     else groupes.push({ debut: date, fin: date });
   });
   const court = (d) => d.slice(8) + "/" + d.slice(5, 7);
