@@ -147,6 +147,8 @@ function htmlResume(r) {
     ligne("Frais de repas", euros(p.repas)) +
     ligne("Indemnités kilométriques", euros(p.km)) +
     (p.acompte ? ligne("Acompte", euros(p.acompte)) : "") + "</table>" +
+    '<p class="aide">Les jours d\'activité sont lissés sur l\'année, comme le salaire (' + r.mensualisation.joursSemaine + ' jours × 52 ÷ 12) : ' +
+    "ils ne suivent pas les absences du mois, qui a compté " + t.joursAccueil + " jour(s) d'accueil réel(s).</p>" +
     '<p class="aide">Les heures se comptent au quart d\'heure. Le total du mois est arrondi à l\'heure supérieure pour Pajemploi, et cet arrondi est payé. ' +
     "Le salaire net se déclare sans l'exonération : Pajemploi la calcule et l'ajoute. Estimation : " +
     euros(r.exonerationEstimee) + " d'exonération, " + euros(r.netImposableEstime) + " de net imposable.</p>";

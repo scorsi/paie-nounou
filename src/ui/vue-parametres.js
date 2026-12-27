@@ -82,9 +82,10 @@ function sectionContrat(p) {
     "les heures en plus se comptent au quart d'heure, sans autre arrondi.</p></div>";
 }
 
-function sectionIndemnites(p, annee, mois) {
-  const e = p.indemnites.entretien;
-  const paliers = e.paliers.map((pal, i) =>
+function sectionIndemnites(p, annee, mois, index) {
+  const grilles = p.indemnites.grillesEntretien;
+  const g = grilles[index];
+  const paliers = g.paliers.map((pal, i) =>
     '<tr><td><input type="time" data-palier="' + i + '" data-champ="minutes" value="' + C.heureDe(pal.minutes) + '" aria-label="Durée de présence"></td>' +
     '<td><input type="number" step="0.01" min="0" class="court" data-palier="' + i + '" data-champ="montant" value="' + h(pal.montant) + '" aria-label="Montant"></td>' +
     '<td><button type="button" class="lien" data-action="supprimer-palier" data-index="' + i + '">Supprimer</button></td></tr>').join("");
@@ -92,15 +93,31 @@ function sectionIndemnites(p, annee, mois) {
   const conges = [periode - 1, periode].map((an) =>
     '<label class="champ"><span>Du 1er juin ' + an + " au 31 mai " + (an + 1) + '</span><input type="number" step="0.5" min="0" data-conges="' + an + '" value="' +
     h(p.conges.prisNonSaisis[an] ?? "") + '"></label>').join("");
-  return '<div class="carte"><h2>Indemnités</h2><div class="grille">' +
+  const nombreG = (libelle, cle, aide) =>
+    '<label class="champ"><span>' + libelle + '</span><input type="number" min="0" step="0.01" data-grille="' + cle + '" value="' + h(g[cle]) + '">' +
+    (aide ? "<small>" + aide + "</small>" : "") + "</label>";
+
+  return '<div class="carte"><h2>Indemnités de repas et de déplacement</h2><div class="grille">' +
     champ("Repas (€ par jour d'accueil)", "indemnites.repas", p.indemnites.repas, { type: "number", pas: "0.01", aide: "0 si les parents fournissent les repas." }) +
     champ("Goûter (€ par jour d'accueil)", "indemnites.gouter", p.indemnites.gouter, { type: "number", pas: "0.01" }) +
     champ("Indemnité kilométrique (€ par km)", "indemnites.km", p.indemnites.km, { type: "number", pas: "0.001" }) +
-    "</div><h3>Indemnité d'entretien, selon la présence de l'enfant</h3><div class=\"grille\">" +
-    champ("En dessous du premier palier (€)", "indemnites.entretien.forfait", e.forfait, { type: "number", pas: "0.01" }) +
-    champ("Par quart d'heure au-delà du dernier palier (€)", "indemnites.entretien.pasAuDela", e.pasAuDela, { type: "number", pas: "0.01" }) +
+    "</div></div>" +
+
+    '<div class="carte"><h2>Grilles d\'indemnité d\'entretien</h2>' +
+    '<p class="aide">L\'indemnité dépend de la durée de présence de l\'enfant dans la journée. Une grille s\'applique à partir de sa date d\'effet, ' +
+    "jusqu'à la grille suivante : quand les montants changent, créer une nouvelle grille plutôt que de modifier l'ancienne.</p>" +
+    '<div class="barre"><label>Grille affichée <select data-choix-grille>' +
+    grilles.map((x, i) => '<option value="' + i + '"' + (i === index ? " selected" : "") + ">à partir du " + dateFr(x.depuis) + "</option>").join("") +
+    '</select></label><span class="pousse"></span><label>Nouvelle grille à partir du <input type="date" id="date-grille"></label>' +
+    '<button type="button" data-action="nouvelle-grille">Créer (copie de la grille affichée)</button></div>' +
+    '<div class="grille">' +
+    '<label class="champ"><span>Date d\'effet</span><input type="date" data-grille="depuis" value="' + h(g.depuis) + '"></label>' +
+    nombreG("En dessous du premier palier (€)", "forfait") +
+    nombreG("Par quart d'heure au-delà du dernier palier (€)", "pasAuDela", "0 : le dernier palier s'applique à toutes les durées plus longues.") +
     '</div><table class="simple"><thead><tr><th>À partir de (présence)</th><th>Montant (€)</th><th></th></tr></thead><tbody>' + paliers + "</tbody></table>" +
-    '<button type="button" data-action="ajouter-palier">Ajouter un palier</button></div>' +
+    '<div class="barre"><button type="button" data-action="ajouter-palier">Ajouter un palier</button><span class="pousse"></span>' +
+    (grilles.length > 1 ? '<button type="button" class="danger" data-action="supprimer-grille">Supprimer cette grille</button>' : "") + "</div></div>" +
+
     '<div class="carte"><h2>Congés payés déjà pris</h2><p class="aide">Jours ouvrables pris pendant la période et non saisis dans l\'outil ' +
     "(par exemple avant sa mise en service). Ils s'ajoutent aux jours « Congé payé » saisis dans le mois.</p>" +
     '<div class="grille">' + conges + "</div></div>";
@@ -155,6 +172,20 @@ function indexBareme(app) {
   return index;
 }
 
+// Grille affichée : par défaut, celle en vigueur pour le mois consulté.
+function indexGrille(app) {
+  const grilles = app.etat.donnees.parametres.indemnites.grillesEntretien;
+  let index = app.etat.indexGrille;
+  if (index === null || index === undefined || !grilles[index]) {
+    const enVigueur = C.grilleEntretien(app.etat.donnees.parametres.indemnites, C.iso(app.etat.annee, app.etat.mois, 1));
+    index = Math.max(0, grilles.indexOf(enVigueur));
+    app.etat.indexGrille = index;
+  }
+  return index;
+}
+
+const parDate = (a, b) => (a.depuis < b.depuis ? -1 : 1);
+
 // ---------------------------------------------------------------- écran
 
 export function rendre(app) {
@@ -162,7 +193,7 @@ export function rendre(app) {
   return '<section class="barre-mois"><h1>Paramètres</h1></section>' +
     '<p class="aide">Les modifications sont enregistrées aussitôt et s\'appliquent à tous les mois non validés. ' +
     "Un mois validé garde les paramètres du jour de sa validation.</p>" +
-    sectionIdentite(p) + sectionContrat(p) + sectionIndemnites(p, app.etat.annee, app.etat.mois) + sectionBaremes(p, indexBareme(app));
+    sectionIdentite(p) + sectionContrat(p) + sectionIndemnites(p, app.etat.annee, app.etat.mois, indexGrille(app)) + sectionBaremes(p, indexBareme(app));
 }
 
 export function surChange(app, cible, zone) {
@@ -175,6 +206,11 @@ export function surChange(app, cible, zone) {
     app.rendre();
     return;
   }
+  if (d.choixGrille !== undefined) {
+    app.etat.indexGrille = Number(cible.value);
+    app.rendre();
+    return;
+  }
   if (d.chemin) {
     definir(p, d.chemin, valeurDe(cible));
   } else if (d.planning) {
@@ -182,17 +218,37 @@ export function surChange(app, cible, zone) {
     p.contrat.planning[d.planning] = cible.checked ? copie(modele) : null;
     reconstruire = true;
   } else if (d.palier !== undefined) {
-    const palier = p.indemnites.entretien.paliers[Number(d.palier)];
+    const palier = p.indemnites.grillesEntretien[indexGrille(app)].paliers[Number(d.palier)];
     if (d.champ === "minutes") palier.minutes = C.minutesDe(cible.value) ?? palier.minutes;
     else palier.montant = valeurDe(cible);
+  } else if (d.grille) {
+    const grilles = p.indemnites.grillesEntretien;
+    const grille = grilles[indexGrille(app)];
+    if (d.grille === "depuis") {
+      if (!cible.value || grilles.some((x) => x !== grille && x.depuis === cible.value)) {
+        app.rendre(); // date vide ou déjà prise : on réaffiche l'ancienne
+        return;
+      }
+      grille.depuis = cible.value;
+      grilles.sort(parDate);
+      app.etat.indexGrille = grilles.indexOf(grille);
+      reconstruire = true;
+    } else {
+      grille[d.grille] = valeurDe(cible);
+    }
   } else if (d.conges) {
     if (cible.value === "") delete p.conges.prisNonSaisis[d.conges];
     else p.conges.prisNonSaisis[d.conges] = Number(cible.value);
   } else if (d.bareme) {
     const bareme = p.baremes[indexBareme(app)];
     if (d.bareme === "depuis") {
-      if (!cible.value) return;
+      if (!cible.value || p.baremes.some((x) => x !== bareme && x.depuis === cible.value)) {
+        app.rendre(); // date vide ou déjà prise : on réaffiche l'ancienne
+        return;
+      }
       bareme.depuis = cible.value;
+      p.baremes.sort(parDate);
+      app.etat.indexBareme = p.baremes.indexOf(bareme);
       reconstruire = true;
     } else {
       bareme[d.bareme] = valeurDe(cible);
@@ -211,21 +267,34 @@ export function surChange(app, cible, zone) {
 export function surClic(app, action, bouton, zone) {
   const p = app.etat.donnees.parametres;
   const index = indexBareme(app);
-  const paliers = p.indemnites.entretien.paliers;
+  const grilles = p.indemnites.grillesEntretien;
+  const grille = grilles[indexGrille(app)];
+  const paliers = grille.paliers;
 
   if (action === "ajouter-palier") {
     const dernier = paliers[paliers.length - 1];
     paliers.push(dernier
-      ? { minutes: dernier.minutes + 15, montant: Math.round((dernier.montant + (Number(p.indemnites.entretien.pasAuDela) || 0)) * 100) / 100 }
-      : { minutes: 480, montant: p.indemnites.entretien.forfait });
+      ? { minutes: dernier.minutes + 15, montant: Math.round((dernier.montant + (Number(grille.pasAuDela) || 0)) * 100) / 100 }
+      : { minutes: 480, montant: grille.forfait });
   } else if (action === "supprimer-palier") {
     paliers.splice(Number(bouton.dataset.index), 1);
+  } else if (action === "nouvelle-grille") {
+    const date = zone.querySelector("#date-grille").value;
+    if (!date) return alert("Indiquer la date d'effet de la nouvelle grille.");
+    if (grilles.some((x) => x.depuis === date)) return alert("Une grille existe déjà à cette date.");
+    grilles.push({ ...copie(grille), depuis: date });
+    grilles.sort(parDate);
+    app.etat.indexGrille = grilles.findIndex((x) => x.depuis === date);
+  } else if (action === "supprimer-grille") {
+    if (grilles.length < 2 || !confirm("Supprimer la grille du " + dateFr(grille.depuis) + " ?")) return;
+    grilles.splice(grilles.indexOf(grille), 1);
+    app.etat.indexGrille = null;
   } else if (action === "nouveau-bareme") {
     const date = zone.querySelector("#date-bareme").value;
     if (!date) return alert("Indiquer la date d'effet du nouveau barème.");
     if (p.baremes.some((b) => b.depuis === date)) return alert("Un barème existe déjà à cette date.");
     p.baremes.push({ ...copie(p.baremes[index]), depuis: date });
-    p.baremes.sort((a, b) => (a.depuis < b.depuis ? -1 : 1));
+    p.baremes.sort(parDate);
     app.etat.indexBareme = p.baremes.findIndex((b) => b.depuis === date);
   } else if (action === "supprimer-bareme") {
     if (!confirm("Supprimer le barème du " + dateFr(p.baremes[index].depuis) + " ?")) return;

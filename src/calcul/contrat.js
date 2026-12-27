@@ -42,6 +42,17 @@ export function baremePour(baremes, date) {
   return choisi;
 }
 
+// Grille d'indemnité d'entretien en vigueur à une date. Comme pour les barèmes,
+// la plus ancienne est renvoyée s'il n'y en a aucune en vigueur.
+export function grilleEntretien(indemnites, date) {
+  const grilles = ((indemnites && indemnites.grillesEntretien) || []).slice().sort((a, b) => (a.depuis < b.depuis ? -1 : 1));
+  let choisie = grilles[0] || null;
+  grilles.forEach((g) => {
+    if (g.depuis <= date) choisie = g;
+  });
+  return choisie || { depuis: "", forfait: 0, paliers: [], pasAuDela: 0 };
+}
+
 function plage(contrat, jour) {
   const p = contrat.planning && contrat.planning[jour];
   if (!p) return null;

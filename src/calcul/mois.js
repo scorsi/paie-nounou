@@ -2,7 +2,7 @@
 
 import { cleMois, iso, joursDansMois } from "./dates.js";
 import { centimes, montantMinutes, nombreSaisi, pourcentage } from "./unites.js";
-import { STATUTS, baremePour, mensualisation, parametresPour } from "./contrat.js";
+import { STATUTS, baremePour, grilleEntretien, mensualisation, parametresPour } from "./contrat.js";
 import { calculerJours, entretienMinimum } from "./jour.js";
 import { calculerCotisations, coefficientNet, fiscalPajemploi } from "./cotisations.js";
 
@@ -92,6 +92,11 @@ export function calculerMois(donnees, annee, mois) {
     alertes.push("Aucun barème n'est en vigueur à cette date : celui du " + jourMois(bareme.depuis) + "/" + bareme.depuis.slice(0, 4) + " est appliqué.");
   }
 
+  const grille = grilleEntretien(params.indemnites, debut);
+  if (grille.depuis > debut) {
+    alertes.push("Aucune grille d'entretien n'est en vigueur à cette date : celle du " + jourMois(grille.depuis) + "/" + grille.depuis.slice(0, 4) + " est appliquée.");
+  }
+
   const mens = mensualisation(contrat);
   const seuil = Number(contrat.seuilHeuresMajorees) || 45;
   if (mens.hebdoMin > seuil * 60) {
@@ -150,9 +155,10 @@ export function calculerMois(donnees, annee, mois) {
   const brutHeuresSup = complementaires + majorees + arrondiPajemploi + majorationReport;
   // Heures normales : rémunération hors heures en plus ÷ taux horaire, arrondie elle aussi à l'heure supérieure
   const heuresNormales = mens.taux10k > 0 ? Math.ceil((Math.max(0, brut - brutHeuresSup) * 100) / mens.taux10k - 1e-9) : 0;
-  // Jours d'activité : jours mensualisés, réduits au prorata des journées entières non rémunérées
+  // Jours d'activité : comme les heures, ils sont lissés sur l'année (jours par semaine × 52 ÷ 12,
+  // arrondi au-dessus), quelles que soient les absences du mois. Zéro seulement si rien n'est payé.
   const joursMensualises = Math.ceil(mens.joursMensuels - 1e-9);
-  const joursActivite = t.joursPrevus ? Math.round((joursMensualises * (t.joursPrevus - t.joursDeduits)) / t.joursPrevus) : 0;
+  const joursActivite = t.joursPrevus > t.joursDeduits ? joursMensualises : 0;
 
   const fiscal = fiscalPajemploi({
     brut: brutUrssaf,

@@ -57,7 +57,28 @@ function completer(cible, modele) {
   return cible;
 }
 
-function completerParametres(parametres, modele) {
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/*
+ * Les premières versions n'avaient qu'une grille d'entretien, sans date
+ * (indemnites.entretien). Elle devient la grille en vigueur depuis décembre 2026,
+ * précédée de la grille par paliers fournie avec l'outil. Dans l'instantané d'un
+ * mois validé, elle reste seule : c'est celle qui a servi au calcul.
+ */
+function migrerEntretien(parametres, instantane) {
+  const ind = parametres.indemnites;
+  if (!estObjet(ind)) return;
+  const ancienne = ind.entretien;
+  if (!Array.isArray(ind.grillesEntretien) && estObjet(ancienne) && Array.isArray(ancienne.paliers)) {
+    ind.grillesEntretien = instantane
+      ? [{ ...ancienne, depuis: "2000-01-01" }]
+      : [copie(INDEMNITES.grillesEntretien[0]), { ...ancienne, depuis: "2026-12-01" }];
+  }
+  delete ind.entretien;
+}
+
+function completerParametres(parametres, modele, instantane = false) {
+  migrerEntretien(parametres, instantane);
   // Dans le planning, « null » veut dire « jour non prévu » : on le conserve.
   // Un jour absent du fichier, lui, reçoit l'horaire par défaut.
   const saisi = estObjet(parametres.contrat) && estObjet(parametres.contrat.planning) ? { ...parametres.contrat.planning } : {};
@@ -69,10 +90,15 @@ function completerParametres(parametres, modele) {
   }
   if (!Array.isArray(parametres.baremes) || !parametres.baremes.length) parametres.baremes = copie(BAREMES);
   parametres.baremes.forEach((b) => {
-    exiger(estObjet(b) && /^\d{4}-\d{2}-\d{2}$/.test(b.depuis), "un barème n'a pas de date d'effet");
+    exiger(estObjet(b) && DATE.test(b.depuis), "un barème n'a pas de date d'effet");
     exiger(Array.isArray(b.cotisations) && b.cotisations.every(estObjet), "un barème n'a pas de liste de cotisations");
   });
-  exiger(Array.isArray(parametres.indemnites.entretien.paliers) && parametres.indemnites.entretien.paliers.every(estObjet), "la grille d'entretien est illisible");
+  const grilles = parametres.indemnites.grillesEntretien;
+  if (!Array.isArray(grilles) || !grilles.length) parametres.indemnites.grillesEntretien = copie(INDEMNITES.grillesEntretien);
+  parametres.indemnites.grillesEntretien.forEach((g) => {
+    exiger(estObjet(g) && DATE.test(g.depuis), "une grille d'entretien n'a pas de date d'effet");
+    exiger(Array.isArray(g.paliers) && g.paliers.every(estObjet), "une grille d'entretien est illisible");
+  });
 }
 
 // Contrôle un contenu chargé (stockage du navigateur, fichier lié ou import) et le
@@ -104,7 +130,7 @@ export function normaliser(contenu) {
       delete m.valide;
       return;
     }
-    completerParametres(m.valide.parametres, modele.parametres);
+    completerParametres(m.valide.parametres, modele.parametres, true);
     const r = m.valide.resultat;
     exiger(estObjet(r) && Array.isArray(r.jours) && estObjet(r.totaux) && estObjet(r.remuneration) && estObjet(r.cotisations) && estObjet(r.pajemploi),
       "le résultat d'un mois validé est illisible");

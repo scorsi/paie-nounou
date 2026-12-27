@@ -60,6 +60,8 @@ test("écran Mois : affichage initial de décembre 2026", () => {
   assert.equal(a.un(jour("2026-12-25", "statut")).value, "ferie", "Noël est férié");
   assert.match(a.texte("#resume"), /Net à payer\s*605,63/);
   assert.match(a.texte("#resume"), /Nombre d'heures normales\s*152/);
+  assert.match(a.texte("#resume"), /Nombre de jours d'activité\s*22/);
+  assert.match(a.texte("#resume"), /lissés sur l'année.*22 jour\(s\) d'accueil réel/);
   assert.deepEqual(a.erreurs, []);
 });
 
@@ -185,9 +187,25 @@ test("écran Paramètres : contrat, grille d'entretien, barèmes", () => {
 
   const paliers = a.tous('[data-palier][data-champ="montant"]').length;
   a.cliquer('[data-action="ajouter-palier"]');
-  assert.equal(a.sauve().parametres.indemnites.entretien.paliers[paliers].montant, 5.61);
+  const grilles = () => a.sauve().parametres.indemnites.grillesEntretien;
+  assert.equal(a.un("[data-choix-grille]").value, "1", "la grille affichée est celle du mois consulté (décembre)");
+  assert.equal(grilles()[1].paliers[paliers].montant, 5.61);
   a.cliquer(a.tous('[data-action="supprimer-palier"]')[paliers]);
-  assert.equal(a.sauve().parametres.indemnites.entretien.paliers.length, paliers);
+  assert.equal(grilles()[1].paliers.length, paliers);
+  assert.equal(grilles()[0].paliers.length, 2, "la grille de novembre n'est pas touchée");
+
+  // Nouvelle grille pour 2027, copiée de celle affichée puis modifiée
+  a.un("#date-grille").value = "2027-01-01";
+  a.cliquer('[data-action="nouvelle-grille"]');
+  a.changer('[data-grille="forfait"]', "3.5");
+  assert.equal(grilles().length, 3);
+  assert.deepEqual([grilles()[2].depuis, grilles()[2].forfait, grilles()[1].forfait], ["2027-01-01", 3.5, 3.4]);
+  a.changer("[data-choix-grille]", "0");
+  assert.equal(a.tous('[data-palier][data-champ="montant"]').length, 2, "grille par paliers : 9 h et 10 h");
+  a.changer('[data-palier="0"][data-champ="montant"]', "3.95");
+  assert.equal(grilles()[0].paliers[0].montant, 3.95);
+  a.cliquer('[data-action="supprimer-grille"]');
+  assert.deepEqual(grilles().map((g) => g.depuis), ["2026-12-01", "2027-01-01"]);
 
   a.un("#date-bareme").value = "2027-01-01";
   a.cliquer('[data-action="nouveau-bareme"]');

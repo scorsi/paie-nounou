@@ -20,7 +20,8 @@ const etat = {
   vue: "mois",
   annee: aujourdhui.getFullYear(),
   mois: aujourdhui.getMonth() + 1,
-  indexBareme: null,
+  indexBareme: null, // barème et grille d'entretien affichés dans les paramètres
+  indexGrille: null,
   localOk: true, // la dernière écriture dans le navigateur a réussi
   message: "", // information à afficher dans l'en-tête
   // Fichier lié : « autorise » = on peut y écrire ; « enAttente » = une écriture est prévue ou en cours
@@ -111,7 +112,7 @@ function changerMois(ecart) {
   const total = etat.annee * 12 + (etat.mois - 1) + ecart;
   etat.annee = Math.floor(total / 12);
   etat.mois = (total % 12) + 1;
-  etat.indexBareme = null;
+  etat.indexBareme = etat.indexGrille = null;
   rendre();
 }
 
@@ -171,7 +172,7 @@ function sauver() {
 
 function chargerDepuisFichier(contenu) {
   etat.donnees = contenu;
-  etat.indexBareme = null;
+  etat.indexBareme = etat.indexGrille = null;
   etat.localOk = stockage.enregistrerLocal(etat.donnees);
 }
 
@@ -309,7 +310,7 @@ async function toutEffacer() {
   await delierFichier(); // le fichier lié reste intact
   stockage.effacerLocal();
   etat.donnees = nouvellesDonnees();
-  etat.indexBareme = null;
+  etat.indexBareme = etat.indexGrille = null;
   etat.localOk = true;
   etat.message = "";
   rendre();
@@ -328,7 +329,7 @@ function importer(texte) {
     (fichierActif() ? "\n\nLe fichier lié « " + etat.fichier.nom + " » sera réécrit avec ces données." : "");
   if (aDesDonnees() && !confirm(question)) return;
   etat.donnees = contenu;
-  etat.indexBareme = null;
+  etat.indexBareme = etat.indexGrille = null;
   sauver();
   rendre();
 }

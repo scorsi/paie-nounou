@@ -2,11 +2,11 @@
 
 import { ajouterJours, jourSemaine, lundiDe, nomFerie } from "./dates.js";
 import { arrondirArrivee, arrondirDepart, centimes, heureDe, minutesDe, nombreSaisi } from "./unites.js";
-import { STATUTS, debutContrat, mensualisation, parametresPour, plagePrevue, statutValide } from "./contrat.js";
+import { STATUTS, debutContrat, grilleEntretien, mensualisation, parametresPour, plagePrevue, statutValide } from "./contrat.js";
 
 const PLANCHER_ENTRETIEN = 265; // centimes par jour, article 114.1 de la convention
 
-// Indemnité d'entretien selon la durée de présence de l'enfant (grille du contrat).
+// Indemnité d'entretien selon la durée de présence de l'enfant, d'après une grille.
 export function indemniteEntretien(presenceMin, entretien) {
   if (presenceMin <= 0) return 0;
   const paliers = (entretien.paliers || []).slice().sort((a, b) => a.minutes - b.minutes);
@@ -92,7 +92,7 @@ export function calculerJour(date, saisie, params) {
     jour.supMin = Math.max(0, jour.travailMin - prevuMin);
 
     const ind = params.indemnites || {};
-    jour.entretien = indemniteEntretien(jour.presenceMin, ind.entretien || {});
+    jour.entretien = indemniteEntretien(jour.presenceMin, grilleEntretien(ind, date));
     if (jour.presenceMin > 0) {
       if (s.repas !== false) jour.repas = centimes(ind.repas);
       if (s.gouter !== false) jour.gouter = centimes(ind.gouter);

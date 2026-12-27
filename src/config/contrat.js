@@ -19,19 +19,32 @@ export const CONTRAT = {
   modeReglement: "Virement bancaire",
 };
 
-// Grille d'entretien : selon la durée de présence de l'enfant, au quart d'heure.
-//   moins de 8 h : 3,40 €    8 h : 3,52 €    puis + 0,11 € par quart d'heure
-const PALIERS_ENTRETIEN = [];
+/*
+ * Grilles d'indemnité d'entretien, selon la durée de présence de l'enfant.
+ * Une grille s'applique à partir de sa date « depuis », jusqu'à la grille suivante.
+ *   forfait   : montant sous le premier palier
+ *   paliers   : montant à partir d'une durée de présence, en minutes
+ *   pasAuDela : supplément par quart d'heure au-delà du dernier palier (0 = aucun)
+ */
+
+// De juin à novembre 2026 : moins de 9 h 3,40 €, de 9 h à 10 h 3,92 €, 10 h et plus 4,35 €.
+const GRILLE_PAR_PALIERS = {
+  depuis: "2026-06-01",
+  forfait: 3.4,
+  paliers: [{ minutes: 540, montant: 3.92 }, { minutes: 600, montant: 4.35 }],
+  pasAuDela: 0,
+};
+
+// Depuis décembre 2026, au quart d'heure : moins de 8 h 3,40 €, 8 h 3,52 €,
+// puis + 0,11 € par quart d'heure (5,50 € à 12 h 30).
+const PALIERS_QUART_HEURE = [];
 for (let k = 0; k <= 18; k++) {
-  PALIERS_ENTRETIEN.push({ minutes: 480 + 15 * k, montant: (352 + 11 * k) / 100 });
+  PALIERS_QUART_HEURE.push({ minutes: 480 + 15 * k, montant: (352 + 11 * k) / 100 });
 }
+const GRILLE_AU_QUART_HEURE = { depuis: "2026-12-01", forfait: 3.4, paliers: PALIERS_QUART_HEURE, pasAuDela: 0.11 };
 
 export const INDEMNITES = {
-  entretien: {
-    forfait: 3.4, // sous le premier palier
-    paliers: PALIERS_ENTRETIEN, // de 8 h (3,52 €) à 12 h 30 (5,50 €)
-    pasAuDela: 0.11, // par quart d'heure au-delà du dernier palier
-  },
+  grillesEntretien: [GRILLE_PAR_PALIERS, GRILLE_AU_QUART_HEURE],
   repas: 0, // euros par jour d'accueil (0 = repas fournis par les parents)
   gouter: 0, // euros par jour d'accueil
   km: 0, // euros par kilomètre

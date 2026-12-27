@@ -99,8 +99,9 @@ test("férié chômé, congé payé, absence rémunérée : les heures du contra
   egal(mai.pajemploi.joursActivite, 22, "jours d'activité : inchangés");
 });
 
-test("grille d'entretien", () => {
-  const e = parametresParDefaut().indemnites.entretien;
+test("grille d'entretien au quart d'heure (depuis décembre 2026)", () => {
+  const e = C.grilleEntretien(parametresParDefaut().indemnites, "2026-12-01");
+  egal(e.depuis, "2026-12-01");
   egal(C.indemniteEntretien(0, e), 0);
   egal(C.indemniteEntretien(465, e), 340, "7 h 45");
   egal(C.indemniteEntretien(480, e), 352, "8 h");
@@ -109,6 +110,24 @@ test("grille d'entretien", () => {
   egal(C.indemniteEntretien(615, e), 451, "10 h 15");
   egal(C.indemniteEntretien(750, e), 550, "12 h 30");
   egal(C.indemniteEntretien(765, e), 561, "12 h 45, au-delà de la grille");
+});
+
+test("grille d'entretien par paliers (de juin à novembre 2026)", () => {
+  const e = C.grilleEntretien(parametresParDefaut().indemnites, "2026-11-30");
+  egal(e.depuis, "2026-06-01");
+  egal(C.indemniteEntretien(450, e), 340, "7 h 30");
+  egal(C.indemniteEntretien(525, e), 340, "8 h 45 : moins de 9 h");
+  egal(C.indemniteEntretien(540, e), 392, "9 h");
+  egal(C.indemniteEntretien(585, e), 392, "9 h 45");
+  egal(C.indemniteEntretien(600, e), 435, "10 h");
+  egal(C.indemniteEntretien(720, e), 435, "12 h : le dernier palier s'applique");
+});
+
+test("la grille suit la date du jour : novembre par paliers, décembre au quart d'heure", () => {
+  egal(jour("2026-11-30", { depart: "18:45" }).entretien, 340, "8 h 45 en novembre");
+  egal(jour("2026-12-01", { depart: "18:45" }).entretien, 385, "8 h 45 en décembre");
+  const avant = C.calculerMois(donnees(), 2026, 5);
+  assert.match(avant.alertes.join(" "), /Aucune grille d'entretien n'est en vigueur/, "mois antérieur à la première grille");
 });
 
 test("minimum conventionnel d'entretien : arrondi au centime supérieur", () => {
@@ -193,7 +212,7 @@ test("mois avec 20 heures complémentaires et 1 heure déduite : octobre 2026", 
   egal(r.pajemploi.heuresNormales, 151, "heures normales");
   egal(r.pajemploi.heuresComplementaires, 21, "Pajemploi : total du mois arrondi à l'heure supérieure");
   egal(r.pajemploi.joursActivite, 22, "jours d'activité : une heure déduite ne retire pas un jour");
-  egal(r.indemnites.entretien, 12 * 340 + 10 * 396, "entretien");
+  egal(r.indemnites.entretien, 12 * 340 + 10 * 392, "entretien : grille par paliers d'octobre");
   egal(r.impot, Math.round(r.netImposable * 0.05), "prélèvement à la source");
   egal(r.netAPayer, r.netDeclare + r.indemnites.total + r.exoneration - r.impot, "net à payer");
   egal(r.netSocial, r.netDeclare + r.exoneration, "montant net social");
@@ -238,7 +257,7 @@ test("absence déduite : salaire × heures d'absence / heures du mois", () => {
   egal(r.remuneration.retenue, 2954, "retenue");
   egal(r.remuneration.brut, 67951 - 2954, "brut");
   egal(r.totaux.joursAccueil, 21, "jours d'accueil");
-  egal(r.pajemploi.joursActivite, 21, "jours d'activité");
+  egal(r.pajemploi.joursActivite, 22, "jours d'activité : lissés, l'absence ne les réduit pas");
 });
 
 test("absence rémunérée et congé payé : salaire maintenu, pas d'entretien", () => {
@@ -329,8 +348,12 @@ test("salaire brut corrigé URSSAF : bulletin d'exemple reproduit de bout en bou
   egal(r.cotisations.totalEmployeur, 33320, "cotisations patronales du bulletin");
   egal(r.pajemploi.heuresNormales, 138, "heures normales, arrondies à l'heure supérieure");
   egal(r.pajemploi.heuresComplementaires, 31, "heures complémentaires déclarées");
+  egal(r.pajemploi.joursActivite, 22, "jours d'activité lissés sur l'année, malgré 2 jours déduits");
   egal(r.exoneration, 1532, "exonération du bulletin");
   egal(r.netSocial, 58879 + 1532, "montant net social du bulletin");
+  egal(r.indemnites.entretien, 6484, "entretien : 11 jours à 3,40 € et 7 jours à 3,92 €");
+  egal(r.netImposable, 56931, "net imposable du bulletin");
+  egal(r.netAvantImpot, 66895, "net à payer avant impôt du bulletin");
 });
 
 test("sans heure en plus, le brut corrigé URSSAF est le brut calculé", () => {
@@ -434,17 +457,16 @@ test("mois validé : impossible de le valider deux fois, ni avec un brut négati
 
 // ---------------------------------------------------------------- déclaration Pajemploi
 
-test("jours d'activité : mois complet, journée d'absence, heure déduite, mois hors contrat", () => {
+test("jours d'activité : lissés sur l'année, nuls seulement si rien n'est payé", () => {
   egal(C.calculerMois(donnees(), 2026, 2).pajemploi.joursActivite, 22, "février complet");
   const absence = donnees((x) => { x.jours["2026-12-01"] = { statut: "absence_deduite" }; });
-  egal(C.calculerMois(absence, 2026, 12).pajemploi.joursActivite, 21, "une journée entière déduite");
-  const partielle = donnees((x) => { x.jours["2026-12-01"] = { statut: "absence_deduite", heuresDeduites: 1 }; });
-  egal(C.calculerMois(partielle, 2026, 12).pajemploi.joursActivite, 22, "une heure déduite ne retire pas un jour");
+  egal(C.calculerMois(absence, 2026, 12).pajemploi.joursActivite, 22, "une journée déduite ne change pas les jours lissés");
+  egal(C.calculerMois(donnees(), 2026, 5).pajemploi.joursActivite, 22, "ni quatre jours fériés");
   const avant = C.calculerMois(donnees((x) => { x.parametres.contrat.dateDebut = "2026-03-01"; }), 2026, 2);
   egal(avant.pajemploi.joursActivite, 0, "mois avant le début du contrat");
   egal(avant.remuneration.brut, 0, "aucun salaire");
   const dernierJour = C.calculerMois(donnees((x) => { x.parametres.contrat.dateDebut = "2026-12-31"; }), 2026, 12);
-  egal(dernierJour.pajemploi.joursActivite, 1, "entrée le dernier jour du mois");
+  egal(dernierJour.pajemploi.joursActivite, 22, "dès qu'un jour est payé, le mois est déclaré lissé");
 });
 
 test("repas : le nombre affiché suit les repas réellement comptés", () => {
@@ -492,12 +514,24 @@ test("un fichier ancien est complété, un fichier invalide est refusé", () => 
   egal(valideAncien.mois["2026-12"].ajustements.acompte, 50, "ses éléments sont conservés");
   egal(C.calculerMois(valideAncien, 2026, 12).totaux.complementairesMin, 105, "ses saisies aussi, recalculées au quart d'heure");
 
+  // Ancien format : une seule grille d'entretien, sans date.
+  const grilleAncienne = { forfait: 3.41, paliers: [{ minutes: 480, montant: 3.52 }], pasAuDela: 0.11 };
+  const migre = normaliser({ parametres: { indemnites: { entretien: grilleAncienne, repas: 0 } }, jours: {},
+    mois: { "2027-01": { valide: { le: "2027-02-01", parametres: { indemnites: { entretien: grilleAncienne } }, resultat: C.calculerMois(donnees(), 2027, 1) } } } });
+  const grilles = migre.parametres.indemnites.grillesEntretien;
+  egal(grilles.length, 2, "deux grilles après migration");
+  egal(grilles[0].depuis + " " + grilles[0].forfait, "2026-06-01 3.4", "la grille par paliers fournie avec l'outil");
+  egal(grilles[1].depuis + " " + grilles[1].forfait, "2026-12-01 3.41", "l'ancienne grille, avec ses montants, depuis décembre 2026");
+  egal(migre.parametres.indemnites.entretien, undefined, "l'ancien champ disparaît");
+  egal(migre.mois["2027-01"].valide.parametres.indemnites.grillesEntretien.length, 1, "un mois validé garde la seule grille qui a servi");
+
   const sain = normaliser({ parametres: { contrat: null, indemnites: "x" } });
   egal(sain.parametres.contrat.tauxHoraireBrut, 4.4803, "une rubrique vide reprend les valeurs par défaut");
   assert.throws(() => normaliser({ autre: 1 }), /pas un fichier de l'outil/);
   assert.throws(() => normaliser({ version: 99, parametres: {} }), /version plus récente/);
   assert.throws(() => normaliser({ parametres: { baremes: [{ depuis: "2026-01-01" }] } }), /cotisations/);
   assert.throws(() => normaliser({ parametres: {}, jours: [] }), /jours saisis/);
+  assert.throws(() => normaliser({ parametres: { indemnites: { grillesEntretien: [{ paliers: [] }] } } }), /grille d'entretien n'a pas de date/);
   assert.throws(() => normaliser({ parametres: {}, mois: { "2026-12": { valide: { parametres: null } } } }), /mois validé/);
 });
 

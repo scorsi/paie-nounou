@@ -76,10 +76,10 @@ build.mjs        assemblage (esbuild)
 
 Il y a deux niveaux de configuration.
 
-- **Dans l'outil, écran « Paramètres »** : c'est la voie normale. Tout ce que le calcul utilise s'y modifie (taux horaire, horaires, seuil et taux de majoration, grille d'entretien, chaque taux de cotisation, plafond de la Sécurité sociale, minimum garanti…). Les valeurs sont enregistrées avec les données.
+- **Dans l'outil, écran « Paramètres »** : c'est la voie normale. Tout ce que le calcul utilise s'y modifie (taux horaire, horaires, seuil et taux de majoration, grilles d'entretien datées, chaque taux de cotisation, plafond de la Sécurité sociale, minimum garanti…). Les valeurs sont enregistrées avec les données.
 - **Dans `src/config/`** : ce sont les valeurs proposées à la première ouverture, ou après « Rétablir les barèmes d'origine ». À modifier pour changer les valeurs par défaut de l'outil lui-même, puis `npm run build`.
 
-**Quand les taux changent** (chaque 1er janvier en général), créer dans « Paramètres > Barèmes » un nouveau barème à la date du changement, puis y corriger les taux. Ne pas modifier l'ancien : les mois passés gardent ainsi leurs taux. Les barèmes fournis vont jusqu'à décembre 2026.
+**Quand les taux changent** (chaque 1er janvier en général), créer dans « Paramètres > Barèmes » un nouveau barème à la date du changement, puis y corriger les taux. Ne pas modifier l'ancien : les mois passés gardent ainsi leurs taux. Les barèmes fournis vont jusqu'à décembre 2026. Même principe pour les grilles d'indemnité d'entretien.
 
 ## Règles de calcul
 
@@ -106,9 +106,20 @@ Une **semaine à cheval sur deux mois** est soldée dans le mois où elle se ter
 | Férié chômé, congé payé, absence rémunérée | Les heures du contrat sont payées sans accueil : le salaire mensualisé reste entier. Pas d'indemnité d'entretien. |
 | Jour férié travaillé | + 10 % sur les heures du jour, + 100 % le 1er mai. |
 | Absence non rémunérée | Retenue = salaire mensualisé × heures d'absence ÷ heures qui auraient dû être travaillées dans le mois (article 111). S'applique aussi aux jours précédant le début du contrat. |
-| Indemnité d'entretien | Selon la présence de l'enfant, d'après la grille du contrat. Due seulement les jours d'accueil. |
+| Indemnité d'entretien | Selon la présence de l'enfant, d'après la grille en vigueur le jour même. Due seulement les jours d'accueil. |
 | Cotisations | Taux Urssaf 2026 des assistants maternels, ligne par ligne comme sur le bulletin Pajemploi. |
 | Prélèvement à la source | Net imposable × taux saisi dans les paramètres. |
+
+### Les grilles d'indemnité d'entretien
+
+Les grilles sont datées, comme les barèmes : chacune s'applique à partir de sa date d'effet, jusqu'à la suivante. Un mois ancien garde ainsi la grille de son époque. Deux grilles sont fournies :
+
+| Période | Grille |
+|---|---|
+| Du 1er juin au 30 novembre 2026 | Par paliers : moins de 9 h 3,40 €, de 9 h à 10 h 3,92 €, 10 h et plus 4,35 €. |
+| Depuis le 1er décembre 2026 | Au quart d'heure : moins de 8 h 3,40 €, 8 h 3,52 €, puis + 0,11 € par quart d'heure. |
+
+Une grille se définit par un montant sous le premier palier, des paliers (« à partir de telle durée de présence »), et un supplément par quart d'heure au-delà du dernier palier, nul pour une grille par paliers. Elles se modifient dans « Paramètres > Grilles d'indemnité d'entretien » ; pour un changement de montants, créer une nouvelle grille à la date du changement.
 
 ### Les alertes
 
@@ -137,7 +148,7 @@ Valeurs déclarées :
 
 - **heures normales** : rémunération hors heures complémentaires et majorées ÷ taux horaire, arrondie à l'heure supérieure (152 pour un mois complet) ;
 - **heures complémentaires, heures majorées** : total du mois arrondi à l'heure supérieure ;
-- **jours d'activité** : jours mensualisés arrondis à l'entier supérieur (22), réduits au prorata des journées entières non rémunérées. Une heure déduite ne retire pas un jour.
+- **jours d'activité** : lissés sur l'année comme le salaire (jours par semaine × 52 ÷ 12, arrondi à l'entier supérieur, soit 22), quelles que soient les absences du mois. Ce nombre n'entre dans aucun calcul de paie ; l'écran rappelle à côté le nombre de jours d'accueil réels.
 
 ## Limites connues
 
