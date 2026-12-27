@@ -16,6 +16,10 @@ export const LIBELLES_STATUT = {
   [S.HORS_CONTRAT]: "Hors contrat",
 };
 
+// Éléments qui arrivent avec le bulletin Pajemploi et ne changent aucun calcul :
+// ils restent modifiables sur un mois validé.
+const LIBRES = ["cumulImposable", "dateCumulImposable"];
+
 const MOTIFS = ["Maladie de la salariée", "Congé sans solde", "Enfant malade (non accueilli)", "Autre"];
 
 // ---------------------------------------------------------------- tableau des jours
@@ -101,8 +105,9 @@ function htmlAlertes(r) {
   return r.alertes.map((a) => '<p class="alerte">' + h(a) + "</p>").join("");
 }
 
-function htmlResume(r) {
+function htmlResume(r, cumul) {
   const t = r.totaux, p = r.pajemploi, ind = r.indemnites;
+  const [anneeDepuis, moisDepuis] = cumul.depuis.split("-");
   const ligne = (libelle, valeur, classe) => '<tr class="' + (classe || "") + '"><td>' + libelle + '</td><td class="num">' + valeur + "</td></tr>";
   const exonerationSaisie = r.exoneration !== r.exonerationEstimee;
   // Pajemploi n'accepte que des heures entières : on rappelle la durée exacte à côté.
@@ -133,6 +138,9 @@ function htmlResume(r) {
     (r.tauxPas ? ligne("Impôt prélevé à la source (" + taux(r.tauxPas) + ")", "− " + euros(r.impot)) : "") +
     (r.acompte ? ligne("Acompte", "− " + euros(r.acompte)) : "") +
     ligne("Net à payer", euros(r.netAPayer), "total fort") +
+    ligne("Net imposable" + (r.netImposable === r.netImposableEstime ? " (estimé)" : ""), euros(r.netImposable)) +
+    ligne("Cumul imposable " + cumul.annee + (dateFr(cumul.arreteAu) ? " au " + dateFr(cumul.arreteAu) : "") +
+      (cumul.complet ? "" : " (depuis " + moisDepuis + "/" + anneeDepuis + ")"), euros(cumul.montant)) +
     ligne("Cotisations patronales", euros(r.cotisations.totalEmployeur), "discret") +
     ligne("Coût total avant aides", euros(r.coutEmployeur), "discret") + "</table>";
 
@@ -155,11 +163,14 @@ function htmlResume(r) {
   return html;
 }
 
-function htmlAjustements(r) {
-  const a = r.ajustements, fige = r.valide ? " disabled" : "";
+// « saisis » : les éléments du mois tels qu'enregistrés. Sur un mois validé, ils ne
+// diffèrent du résultat figé que par les deux champs libres.
+function htmlAjustements(r, saisis) {
+  const a = saisis || {};
   const champ = (libelle, cle, o = {}) =>
     '<label class="champ"><span>' + libelle + '</span><input type="' + (o.type || "number") + '"' + (o.type ? "" : ' step="0.01"') +
-    ' data-ajustement="' + cle + '" value="' + h(a[cle] ?? "") + '"' + fige + ">" + (o.aide ? "<small>" + o.aide + "</small>" : "") + "</label>";
+    ' data-ajustement="' + cle + '" value="' + h(a[cle] ?? "") + '"' + (r.valide && !LIBRES.includes(cle) ? " disabled" : "") + ">" +
+    (o.aide ? "<small>" + o.aide + "</small>" : "") + "</label>";
   return "<h2>Éléments du mois</h2>" +
     champ("Date de paiement", "datePaiement", { type: "date" }) +
     champ("Régularisation (brut)", "regularisation") +
@@ -171,7 +182,8 @@ function htmlAjustements(r) {
     '<p class="aide">À remplir seulement si le bulletin Pajemploi diffère de l\'estimation.</p>' +
     champ("Exonération heures compl. et majorées", "exonerationPajemploi") +
     champ("Salaire net imposable", "netImposablePajemploi") +
-    champ("Cumul imposable de l'année", "cumulImposable") +
+    champ("Cumul imposable de l'année fiscale", "cumulImposable", { aide: "Vide : calculé par l'outil à partir des mois saisis. Rempli : sert aussi de point de départ aux mois suivants." }) +
+    champ("Cumul arrêté au", "dateCumulImposable", { type: "date", aide: "Date indiquée sur le bulletin Pajemploi. Ces deux champs restent modifiables après validation." }) +
     (r.valide ? "" :
       '<details><summary>Aide au calcul des congés payés</summary><div id="aide-cp">' +
       '<p class="aide">Compare le maintien de salaire et le dixième du brut sur la dernière période de référence close (1er juin – 31 mai).</p>' +
@@ -211,7 +223,8 @@ export function rendre(app) {
     "</section>" +
     '<div id="alertes">' + htmlAlertes(r) + "</div>" +
     '<div class="colonnes"><div class="carte defilant">' + htmlTableau(r, donnees) + "</div>" +
-    '<aside><div class="carte" id="resume">' + htmlResume(r) + '</div><div class="carte">' + htmlAjustements(r) + "</div></aside></div>";
+    '<aside><div class="carte" id="resume">' + htmlResume(r, C.cumulImposable(donnees, annee, mois)) + '</div><div class="carte">' +
+    htmlAjustements(r, (donnees.mois[r.cle] || {}).ajustements) + "</div></aside></div>";
 }
 
 // Met à jour les valeurs calculées sans reconstruire les champs de saisie,
@@ -227,7 +240,7 @@ function actualiser(app, zone) {
       ligne.querySelector('[data-c="' + cle + '"]').textContent = c[cle];
     });
   });
-  zone.querySelector("#resume").innerHTML = htmlResume(r);
+  zone.querySelector("#resume").innerHTML = htmlResume(r, C.cumulImposable(donnees, annee, mois));
   zone.querySelector("#alertes").innerHTML = htmlAlertes(r);
 }
 
@@ -249,8 +262,9 @@ export function surChange(app, cible, zone) {
   const donnees = app.etat.donnees;
   const { jour, champ, ajustement } = cible.dataset;
   if (!jour && !ajustement) return;
-  // Un mois validé ne se modifie pas : il faut d'abord le rouvrir.
-  if (estValide(app)) {
+  // Un mois validé ne se modifie pas : il faut d'abord le rouvrir. Seuls le cumul
+  // imposable et sa date, relevés après coup sur le bulletin Pajemploi, font exception.
+  if (estValide(app) && !LIBRES.includes(ajustement)) {
     app.rendre();
     return;
   }

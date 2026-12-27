@@ -42,6 +42,7 @@ function sectionIdentite(p) {
   return '<div class="carte"><h2>Employeur</h2><div class="grille">' +
     champ("Nom, prénom", "employeur.nom", p.employeur.nom) +
     champ("N° Pajemploi", "employeur.numeroPajemploi", p.employeur.numeroPajemploi) +
+    champ("Adresse de déclaration (Urssaf service Pajemploi)", "employeur.adresseDeclaration", p.employeur.adresseDeclaration, { aide: "Code postal et ville, tels qu'indiqués sur le bulletin Pajemploi." }) +
     champ("Adresse", "employeur.adresse", p.employeur.adresse, { type: "textarea" }) +
     champ("Ville (« Fait à »)", "employeur.ville", p.employeur.ville) +
     "</div><h2>Enfant accueilli</h2><div class=\"grille\">" +

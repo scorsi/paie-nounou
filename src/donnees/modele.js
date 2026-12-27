@@ -11,7 +11,8 @@ export function copie(valeur) {
 
 export function parametresParDefaut() {
   return copie({
-    employeur: { nom: "", adresse: "", numeroPajemploi: "", ville: "" },
+    // adresseDeclaration : code postal et ville du centre Pajemploi, rappelés sur le bulletin
+    employeur: { nom: "", adresse: "", numeroPajemploi: "", adresseDeclaration: "", ville: "" },
     salarie: {
       nom: "", adresse: "", numeroSalarie: "", numeroSecu: "",
       emploi: "Assistant(e) maternel(le) agréé(e)",

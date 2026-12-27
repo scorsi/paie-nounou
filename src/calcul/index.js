@@ -8,4 +8,5 @@ export * from "./jour.js";
 export * from "./cotisations.js";
 export * from "./mois.js";
 export * from "./conges.js";
+export * from "./cumul.js";
 export * from "./validation.js";

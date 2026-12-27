@@ -151,15 +151,32 @@ test("écran Mois : statuts, heures déduites et éléments du mois", () => {
 test("écran Bulletin", () => {
   const a = ouvrir("#bulletin/2026-12", (w) => {
     w.localStorage.setItem(CLE, JSON.stringify({
-      parametres: { salarie: { nom: "DURAND <b>Sophie</b>", tauxPas: 5 }, enfant: { nom: "Léa", dateNaissance: "<i>x</i>" }, contrat: { dateDebut: "<u>y</u>" } },
-      jours: { "2026-12-02": { statut: "conge_paye" }, "2026-12-03": { statut: '"><s>z</s>' } },
-      mois: { "2026-12": { ajustements: { datePaiement: "2027-01-05" } } },
+      parametres: {
+        salarie: { nom: "DURAND <b>Sophie</b>", tauxPas: 5 }, enfant: { nom: "Léa", dateNaissance: "<i>x</i>" }, contrat: { dateDebut: "<u>y</u>" },
+        employeur: { nom: "MARTIN Claire", adresseDeclaration: "99000 VILLE-EXEMPLE", ville: "Paris" },
+      },
+      jours: {
+        "2026-12-02": { statut: "conge_paye" }, "2026-12-03": { statut: '"><s>z</s>' },
+        "2026-12-07": { statut: "absence_deduite", motif: "Congé sans solde" }, "2026-12-08": { statut: "absence_deduite", motif: "Congé sans solde" },
+        "2026-12-09": { statut: "absence_deduite", motif: "Enfant malade (non accueilli)", note: "fièvre" },
+        "2026-12-10": { heuresDeduites: 1, note: "arrivée tardive" }, "2026-12-11": { depart: "18:45" },
+      },
+      mois: { "2026-12": { ajustements: { datePaiement: "2027-01-05", cumulImposable: 612.4, dateCumulImposable: "2027-01-12" } } },
     }));
   });
   const bulletin = a.texte("article.bulletin");
   assert.match(bulletin, /IDCC 3239/);
   assert.match(bulletin, /88\.91A/);
-  assert.match(bulletin, /679,51/);
+  assert.match(bulletin, /679,51 €/, "montants avec le symbole euro");
+  assert.match(bulletin, /Salaire de base brut mensuel4,48 €151,66/, "taux et heures tronqués à deux décimales : 4,4803 et 151,6667");
+  assert.match(bulletin, /Salaire horaire brut de base4,48 €/);
+  assert.match(bulletin, /DéclarationUrssaf service Pajemploi99000 VILLE-EXEMPLE/, "adresse de déclaration");
+  assert.match(a.tous(".b-note")[1].textContent, /^AD — du 07\/12 au 08\/12 : Congé sans solde · le 09\/12 : Enfant malade \(non accueilli\) — fièvre · le 10\/12 : 1 h déduite\(s\) — arrivée tardive$/, "motifs des absences déduites");
+  assert.match(a.tous(".b-note")[0].textContent, /AD : absence déduite$/, "la légende est seule sur sa ligne");
+  assert.match(a.tous(".b-note")[2].textContent, /^Les heures d'un férié chômé/);
+  assert.match(bulletin, /Cumul imposable de l'année fiscale 2027 au 12\/01\/2027612,40 €/);
+  assert.ok(!a.texte(".b-signature").includes("abattement") && a.texte(".b-encadre").includes("abattement fiscal"), "l'abattement fiscal a quitté le bloc signature");
+  assert.equal(a.tous(".b-signatures div").length, 2, "deux emplacements de signature");
   assert.match(bulletin, /Salaire brut corrigé URSSAF/);
   assert.match(bulletin, /payé le 05\/01\/2027/);
   assert.match(bulletin, /Congés payés pris le 02\/12/);
@@ -243,6 +260,17 @@ test("validation d'un mois : plus rien ne peut le modifier", () => {
   a.cliquer('[data-action="mois-precedent"]');
   assert.equal(net(), fige);
   assert.match(a.texte("#resume"), /Salaire de base brut mensuel\s*679,51/);
+
+  // Le cumul imposable et sa date se renseignent après coup, sans rouvrir le mois.
+  assert.equal(a.un('[data-ajustement="regularisation"]').disabled, true);
+  assert.equal(a.un('[data-ajustement="cumulImposable"]').disabled, false);
+  a.changer('[data-ajustement="cumulImposable"]', "640.25");
+  a.changer('[data-ajustement="dateCumulImposable"]', "2027-01-12");
+  assert.match(a.texte("#resume"), /Cumul imposable 2027 au 12\/01\/2027\s*640,25/);
+  assert.ok(a.sauve().mois["2026-12"].valide, "le mois reste validé");
+  assert.equal(net(), fige, "et son net à payer ne change pas");
+  a.changer('[data-ajustement="regularisation"]', "50");
+  assert.equal(a.sauve().mois["2026-12"].ajustements.regularisation, undefined, "les autres éléments restent verrouillés");
 
   a.cliquer('[data-action="rouvrir"]');
   assert.equal(a.sauve().mois["2026-12"].valide, undefined);

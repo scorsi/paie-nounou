@@ -19,7 +19,7 @@ Ouvrir `dist/nounou.html` dans Chrome ou Edge (recommandés), Firefox ou Safari.
 | Écran | Rôle |
 |---|---|
 | **Mois** | Saisie jour par jour, éléments du mois (régularisation, congés payés, acompte…), résumé du calcul et valeurs à déclarer à Pajemploi. « Réinitialiser le mois » efface les saisies du mois affiché. |
-| **Bulletin** | Le bulletin du mois. « Imprimer ou enregistrer en PDF » ouvre la fenêtre d'impression du navigateur. Il tient sur deux pages A4. |
+| **Bulletin** | Le bulletin du mois. « Imprimer ou enregistrer en PDF » ouvre la fenêtre d'impression du navigateur. Il tient sur deux pages A4. Les taux horaires et les heures lissées y sont affichés avec deux décimales tronquées (4,4803 € s'affiche 4,48 €) ; les calculs gardent les valeurs exactes. |
 | **Paramètres** | Identités, contrat, horaires prévus, indemnités, barèmes de cotisations. |
 | **Données** | Fichier de données, export, import. |
 
@@ -27,7 +27,7 @@ Un mois se déroule ainsi :
 
 1. Saisir les jours. Un jour non modifié suit le contrat (10 h – 17 h par défaut). Dans un champ d'heure, la flèche du bas avance d'un quart d'heure et celle du haut recule, comme dans la liste déroulante du navigateur.
 2. Reporter dans Pajemploi les valeurs du cadre « À déclarer à Pajemploi ».
-3. Si le bulletin Pajemploi donne une exonération ou un net imposable différents de l'estimation, les saisir dans « Après la déclaration Pajemploi ».
+3. Si le bulletin Pajemploi donne une exonération ou un net imposable différents de l'estimation, les saisir dans « Après la déclaration Pajemploi ». On peut y reporter aussi le cumul imposable de l'année fiscale et sa date d'arrêté : ces deux champs restent modifiables après la validation du mois, puisqu'ils arrivent avec le document de l'Urssaf.
 4. Imprimer le bulletin, puis **valider le mois** : son résultat complet est enregistré et il n'est plus jamais recalculé. Ni un changement de contrat ou de taux, ni une saisie dans un autre mois ne peuvent le modifier. Pour le corriger, il faut le rouvrir.
 
 ### Où sont les données
@@ -120,6 +120,12 @@ Les grilles sont datées, comme les barèmes : chacune s'applique à partir de s
 | Depuis le 1er décembre 2026 | Au quart d'heure : moins de 8 h 3,40 €, 8 h 3,52 €, puis + 0,11 € par quart d'heure. |
 
 Une grille se définit par un montant sous le premier palier, des paliers (« à partir de telle durée de présence »), et un supplément par quart d'heure au-delà du dernier palier, nul pour une grille par paliers. Elles se modifient dans « Paramètres > Grilles d'indemnité d'entretien » ; pour un changement de montants, créer une nouvelle grille à la date du changement.
+
+### Le cumul imposable
+
+Le bulletin rappelle le cumul imposable de l'année fiscale. Un salaire compte pour l'année où il est payé : celle de la date de paiement saisie, ou à défaut l'année suivante pour un mois de décembre.
+
+L'outil additionne le net imposable des mois saisis depuis le début de l'année fiscale. S'il manque un mois, il s'arrête là et l'indique (« depuis 03/2027 ») plutôt que d'inventer les mois absents. Le cumul relevé sur un bulletin Pajemploi, une fois saisi dans un mois, remplace le calcul pour ce mois et sert de point de départ aux suivants.
 
 ### Les alertes
 

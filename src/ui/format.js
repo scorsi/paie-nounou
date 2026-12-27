@@ -17,6 +17,13 @@ export function nombre(n, decimales = 2) {
   return Number(n).toLocaleString("fr-FR", { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 }
 
+// Deux décimales, tronquées et non arrondies : 3,988 → "3,98". Sert à afficher sur
+// le bulletin des valeurs qui ont plus de deux décimales (taux horaire, heures lissées).
+export function tronque(n) {
+  // On passe par un arrondi au millionième pour qu'un 1,15 stocké 1,1499999 reste 1,15.
+  return nombre(Math.trunc(Math.round(Number(n) * 1e6) / 1e4) / 100);
+}
+
 // centimes → "1 234,56 €"
 export function euros(centimes) {
   return nombre(centimes / 100) + " €";

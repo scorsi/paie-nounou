@@ -1,14 +1,15 @@
 // Lignes de rémunération, partagées entre le résumé du mois et le bulletin.
 
-import { euros, heures, nombre, periodes } from "./format.js";
+import { euros, heures, periodes, tronque } from "./format.js";
 
-const tauxHoraire = (taux10k) => nombre(taux10k / 10000, 4);
+// Taux horaire affiché avec deux décimales tronquées ; le calcul garde le taux exact.
+const tauxHoraire = (taux10k) => tronque(taux10k / 10000) + " €";
 
 export function lignesRemuneration(r) {
   const rem = r.remuneration, t = r.totaux, m = r.mensualisation, c = r.parametres.contrat;
   const majorationCompl = Number(c.tauxMajorationComplementaires) || 0;
   const lignes = [
-    { libelle: "Salaire de base brut mensuel", base: tauxHoraire(m.taux10k), nombre: nombre(m.heuresMensuellesMin / 60), montant: rem.base, toujours: true },
+    { libelle: "Salaire de base brut mensuel", base: tauxHoraire(m.taux10k), nombre: tronque(m.heuresMensuellesMin / 60), montant: rem.base, toujours: true },
     {
       libelle: "Heures complémentaires non prévues au contrat" + (majorationCompl ? " (+" + majorationCompl + " %)" : ""),
       base: tauxHoraire(rem.tauxComplementaires10k), nombre: heures(t.complementairesMin), montant: rem.complementaires, toujours: true,

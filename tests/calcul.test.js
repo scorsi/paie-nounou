@@ -479,6 +479,51 @@ test("repas : le nombre affiché suit les repas réellement comptés", () => {
   egal(r.indemnites.repas, 6300, "montant");
 });
 
+// ---------------------------------------------------------------- cumul imposable
+
+test("cumul imposable : année fiscale, mois saisis, relevé Pajemploi comme point de départ", () => {
+  const d = donnees((x) => {
+    x.jours["2026-12-01"] = { depart: "18:00" }; // décembre est saisi
+    x.jours["2027-01-04"] = { depart: "18:00" }; // janvier aussi
+  });
+  const dec = C.calculerMois(d, 2026, 12).netImposable, jan = C.calculerMois(d, 2027, 1).netImposable;
+
+  egal(C.anneeFiscale(d, 2026, 11), 2026, "novembre, payé début décembre");
+  egal(C.anneeFiscale(d, 2026, 12), 2027, "décembre, payé début janvier : année suivante");
+  assert.deepEqual(C.cumulImposable(d, 2026, 12), { annee: 2027, montant: dec, complet: true, depuis: "2026-12", saisi: false, arreteAu: "" });
+  assert.deepEqual(C.cumulImposable(d, 2027, 1), { annee: 2027, montant: dec + jan, complet: true, depuis: "2026-12", saisi: false, arreteAu: "" });
+
+  // Mars saisi, février non : le cumul de mars est partiel, il ne s'invente pas février.
+  d.jours["2027-03-01"] = { depart: "18:00" };
+  const mars = C.cumulImposable(d, 2027, 3);
+  egal(mars.complet, false, "partiel");
+  egal(mars.depuis, "2027-03", "compté depuis mars");
+  egal(mars.montant, C.calculerMois(d, 2027, 3).netImposable);
+
+  // Le cumul relevé sur le bulletin de janvier sert de point de départ à février.
+  d.mois["2027-01"] = { ajustements: { cumulImposable: 1200, dateCumulImposable: "2027-02-08" } };
+  d.jours["2027-02-01"] = { depart: "18:00" };
+  egal(C.cumulImposable(d, 2027, 1).montant, 120000, "relevé de janvier");
+  egal(C.cumulImposable(d, 2027, 1).arreteAu, "2027-02-08", "date d'arrêté");
+  egal(C.cumulImposable(d, 2027, 2).montant, 120000 + C.calculerMois(d, 2027, 2).netImposable, "février = relevé de janvier + février");
+  egal(C.cumulImposable(d, 2027, 2).complet, true);
+
+  // Un décembre payé le 31 décembre reste dans son année.
+  d.mois["2026-12"] = { ajustements: { datePaiement: "2026-12-31" } };
+  egal(C.anneeFiscale(d, 2026, 12), 2026, "payé en décembre");
+});
+
+test("cumul imposable d'un mois validé : figé, sauf le relevé Pajemploi saisi après coup", () => {
+  const d = donnees((x) => { x.jours["2026-12-01"] = { depart: "18:00" }; });
+  const avant = C.cumulImposable(d, 2026, 12).montant;
+  valider(d, 2026, 12);
+  d.parametres.contrat.tauxHoraireBrut = 9;
+  egal(C.cumulImposable(d, 2026, 12).montant, avant, "figé à la validation");
+  d.mois["2026-12"].ajustements = { cumulImposable: 600.5, dateCumulImposable: "2027-01-10" };
+  assert.deepEqual([C.cumulImposable(d, 2026, 12).montant, C.cumulImposable(d, 2026, 12).arreteAu], [60050, "2027-01-10"], "relevé saisi après la validation");
+  egal(C.calculerMois(d, 2026, 12).remuneration.base, 67951, "le reste du mois ne bouge pas");
+});
+
 // ---------------------------------------------------------------- alertes
 
 test("alertes : barème pas encore en vigueur, contrat au-delà de 45 h, salaire sous le minimum", () => {

@@ -1,16 +1,16 @@
 // Écran « Bulletin » : le bulletin de salaire du mois, prêt à imprimer ou à enregistrer en PDF.
 
 import * as C from "../calcul/index.js";
-import { JOURS, dateFr, duree, euros, h, heures, nombre, taux, titreMois } from "./format.js";
+import { JOURS, dateFr, duree, euros, h, heures, nombre, periodes, taux, titreMois, tronque } from "./format.js";
 import { libellePalier, lignesRemuneration } from "./lignes.js";
 
 const S = C.STATUTS;
 const CODES = { [S.FERIE]: "F", [S.CONGE_PAYE]: "CP", [S.ABSENCE_PAYEE]: "AR", [S.ABSENCE_DEDUITE]: "AD", [S.HORS_CONTRAT]: "–" };
-const LEGENDE = "F : férié chômé · FT : férié travaillé · CP : congé payé · AR : absence rémunérée · AD : absence déduite. " +
-  "Les heures d'un férié chômé, d'un congé payé ou d'une absence rémunérée sont celles du planning : elles sont payées sans accueil.";
+const LEGENDE = "F : férié chômé · FT : férié travaillé · CP : congé payé · AR : absence rémunérée · AD : absence déduite";
+const NOTE_HEURES = "Les heures d'un férié chômé, d'un congé payé ou d'une absence rémunérée sont celles du planning : elles sont payées sans accueil.";
 
 const texte = (valeur) => h(valeur).replace(/\n/g, "<br>");
-const montant = (centimes) => nombre(centimes / 100);
+const montant = euros; // toutes les lignes monétaires portent le symbole €
 
 // ---------------------------------------------------------------- calendrier
 
@@ -32,8 +32,24 @@ function bande(jours) {
     rang("Heures planning ou réelles", (j) => (j.statut === S.ACCUEIL ? heures(j.travailMin) : j.payeMin ? heures(j.payeMin) : ""), "fort") +
     rang("dont complémentaires", (j) => (j.complementairesMin ? heures(j.complementairesMin) : "")) +
     rang("dont majorées", (j) => (j.majoreesMin ? heures(j.majoreesMin) : "")) +
-    rang("Entretien (€)", accueil((j) => montant(j.entretien))) +
+    rang("Entretien (€)", accueil((j) => nombre(j.entretien / 100))) +
     rang("Motif", motif);
+}
+
+// Détail des absences déduites, sous le calendrier : le motif choisi et la note
+// saisis dans l'écran du mois, que les cases du calendrier ne peuvent pas contenir.
+function detailAbsences(jours) {
+  const parLibelle = new Map();
+  jours.forEach((j) => {
+    let libelle = "";
+    if (j.statut === S.ABSENCE_DEDUITE) libelle = [j.motif, j.note].filter(Boolean).join(" — ");
+    else if (j.statut === S.ACCUEIL && j.deduitMin && j.note) libelle = heures(j.deduitMin) + " h déduite(s) — " + j.note;
+    if (!libelle) return;
+    if (!parLibelle.has(libelle)) parLibelle.set(libelle, []);
+    parLibelle.get(libelle).push(j.date);
+  });
+  if (!parLibelle.size) return "";
+  return '<p class="b-note">AD — ' + [...parLibelle].map(([libelle, dates]) => periodes(dates) + " : " + h(libelle)).join(" · ") + "</p>";
 }
 
 // ---------------------------------------------------------------- blocs
@@ -46,6 +62,7 @@ function blocParties(r) {
     ligne("Adresse", texte(e.adresse)) +
     ligne("Enfant accueilli", texte(enfant.nom) + (dateFr(enfant.dateNaissance) ? " (né(e) le " + dateFr(enfant.dateNaissance) + ")" : "")) +
     ligne("N° Pajemploi", texte(e.numeroPajemploi)) +
+    ligne("Déclaration", "Urssaf service Pajemploi" + (e.adresseDeclaration ? "<br>" + texte(e.adresseDeclaration) : "")) +
     "</dl></section><section><h2>Salarié(e)</h2><dl>" +
     ligne("Nom, prénom", texte(s.nom)) +
     ligne("Adresse", texte(s.adresse)) +
@@ -60,11 +77,11 @@ function blocSynthese(r) {
   const t = r.totaux, m = r.mensualisation;
   return '<table class="b-synthese"><tr>' +
     "<th>Nombre d'heures d'accueil dans le mois</th><td>" + heures(t.travailMin) + "</td>" +
-    "<th>Mensualisation (année complète)</th><td>" + nombre(m.heuresMensuellesMin / 60) + " h</td></tr><tr>" +
+    "<th>Mensualisation (année complète)</th><td>" + tronque(m.heuresMensuellesMin / 60) + " h</td></tr><tr>" +
     "<th>dont heures complémentaires et majorées non prévues</th><td>" + heures(t.complementairesMin + t.majoreesMin) + "</td>" +
     "<th>Jours d'accueil · présence réelle de l'enfant</th><td>" + t.joursAccueil + " j · " + duree(t.presenceMin) + "</td></tr><tr>" +
     "<th>Salaire horaire net de base</th><td>" + euros(r.pajemploi.tauxHoraireNet) + "</td>" +
-    "<th>Salaire horaire brut de base</th><td>" + nombre(m.taux10k / 10000, 4) + " €</td></tr></table>";
+    "<th>Salaire horaire brut de base</th><td>" + tronque(m.taux10k / 10000) + " €</td></tr></table>";
 }
 
 function blocRemuneration(r) {
@@ -98,15 +115,21 @@ function blocIndemnites(r) {
     : ligne("Indemnités d'entretien", "", "", 0);
   return '<table class="b-table"><thead><tr><th>Indemnités d\'entretien, nourriture et transport</th><th>Base</th><th>Nombre</th><th>Montant</th></tr></thead><tbody>' +
     entretien +
-    ligne("Indemnités de repas", nombre(p.repas), ind.nbRepas || "", ind.repas) +
-    ligne("Indemnités de goûter", nombre(p.gouter), ind.nbGouters || "", ind.gouter) +
-    ligne("Indemnités kilométriques", nombre(p.km, 3), ind.kmNombre ? nombre(ind.kmNombre, 1) : "", ind.km) +
+    ligne("Indemnités de repas", tronque(p.repas) + " €", ind.nbRepas || "", ind.repas) +
+    ligne("Indemnités de goûter", tronque(p.gouter) + " €", ind.nbGouters || "", ind.gouter) +
+    ligne("Indemnités kilométriques", tronque(p.km) + " €", ind.kmNombre ? tronque(ind.kmNombre) : "", ind.km) +
     (ind.rupture ? ligne("Indemnité de rupture", "", "", ind.rupture) : "") +
     (ind.divers ? ligne("Divers", "", "", ind.divers) : "") +
     '</tbody><tfoot><tr><th colspan="3">Total des indemnités</th><td class="num">' + montant(ind.total) + "</td></tr></tfoot></table>";
 }
 
-function blocNet(r) {
+function libelleCumul(cumul) {
+  const [annee, mois] = cumul.depuis.split("-");
+  return "Cumul imposable de l'année fiscale " + cumul.annee + (dateFr(cumul.arreteAu) ? " au " + dateFr(cumul.arreteAu) : "") +
+    (cumul.complet ? "" : " (depuis " + mois + "/" + annee + ")");
+}
+
+function blocNet(r, cumul) {
   const a = r.ajustements;
   const estime = (saisie) => (saisie === undefined || saisie === "" ? " *" : "");
   const ligne = (libelle, valeur, classe) => '<tr class="' + (classe || "") + '"><th>' + libelle + '</th><td class="num">' + valeur + "</td></tr>";
@@ -119,7 +142,7 @@ function blocNet(r) {
     ligne("Impôt sur le revenu prélevé à la source", montant(r.impot)) +
     ligne("Acompte", montant(r.acompte)) +
     ligne("Montant net social", montant(r.netSocial)) +
-    (a.cumulImposable !== undefined && a.cumulImposable !== "" ? ligne("Cumul imposable de l'année fiscale " + r.annee, nombre(a.cumulImposable)) : "") +
+    ligne(libelleCumul(cumul), montant(cumul.montant)) +
     ligne("Net à payer", euros(r.netAPayer), "b-net") +
     "</tbody></table>";
 }
@@ -129,31 +152,32 @@ function blocPied(r, cp) {
   const an = cp.anneePeriode;
   const rang = (libelle, n1, enCours) => "<tr><th>" + libelle + '</th><td class="num">' + n1 + '</td><td class="num">' + enCours + "</td></tr>";
   const jours = (n) => nombre(n, n % 1 ? 1 : 0);
-  return '<div class="b-pied"><table class="b-table"><thead><tr><th>Congés payés (jours ouvrables)</th><th>' + (an - 1) + "–" + an + "</th><th>" + an + "–" + (an + 1) + "</th></tr></thead><tbody>" +
+  return '<div class="b-pied"><div><table class="b-table"><thead><tr><th>Congés payés (jours ouvrables)</th><th>' + (an - 1) + "–" + an + "</th><th>" + an + "–" + (an + 1) + "</th></tr></thead><tbody>" +
     rang("Mois travaillés", cp.n1.mois, cp.enCours.mois) +
     rang("Acquis (2,5 jours par mois)", jours(cp.n1.acquis), jours(cp.enCours.acquis)) +
     rang("Pris", jours(cp.n1.pris), jours(cp.enCours.pris)) +
     rang("Reste à prendre", jours(cp.n1.reste), jours(cp.enCours.reste)) +
     "</tbody></table>" +
-    '<div class="b-signature"><p><b>Pour le calcul de l\'abattement fiscal</b><br>Journées de 8 h et plus : ' + t.jours8h +
-    "<br>Heures des journées de moins de 8 h : " + heures(t.heuresMoins8hMin) + "</p>" +
-    "<p>Fait à : " + h(p.employeur.ville) + "<br>Le : " + dateFr(a.datePaiement) + "<br>Mode de règlement : " + h(p.contrat.modeReglement) + "</p>" +
-    "<p>Signatures de l'employeur et de la salariée (non obligatoires)</p></div></div>";
+    '<p class="b-encadre"><b>Pour le calcul de l\'abattement fiscal</b> — journées de 8 h et plus : ' + t.jours8h +
+    " · heures des journées de moins de 8 h : " + heures(t.heuresMoins8hMin) + "</p></div>" +
+    '<div class="b-signature"><p>Fait à : ' + h(p.employeur.ville) + "<br>Le : " + dateFr(a.datePaiement) + "<br>Mode de règlement : " + h(p.contrat.modeReglement) + "</p>" +
+    '<div class="b-signatures"><div>Signature de l\'employeur</div><div>Signature de la salariée</div></div>' +
+    '<p class="b-note">Signatures non obligatoires.</p></div></div>';
 }
 
-export function htmlBulletin(r, compteurs) {
+export function htmlBulletin(r, compteurs, cumul) {
   const a = r.ajustements;
   const aDesEstimations = [a.exonerationPajemploi, a.netImposablePajemploi].some((v) => v === undefined || v === "");
   return '<article class="bulletin">' +
     '<header class="b-titre"><h1>Bulletin de salaire</h1><p>' + titreMois(r.annee, r.mois) + " — période du " + dateFr(r.debut) + " au " + dateFr(r.fin) +
     (dateFr(a.datePaiement) ? " — payé le " + dateFr(a.datePaiement) : "") + "</p></header>" +
     '<p class="b-convention">Convention collective nationale des particuliers employeurs et de l\'emploi à domicile (IDCC 3239) — ' +
-    "Assistant maternel agréé — Code NAF 88.91A — Déclaration : Urssaf service Pajemploi</p>" +
+    "Assistant maternel agréé — Code NAF 88.91A</p>" +
     blocParties(r) +
     '<table class="b-calendrier"><tbody>' + bande(r.jours.slice(0, 16)) + "</tbody><tbody>" + bande(r.jours.slice(16)) + "</tbody></table>" +
-    '<p class="b-note">' + LEGENDE + "</p>" +
+    '<p class="b-note">' + LEGENDE + "</p>" + detailAbsences(r.jours) + '<p class="b-note">' + NOTE_HEURES + "</p>" +
     blocSynthese(r) + blocRemuneration(r) + blocCotisations(r) +
-    '<div class="b-deux">' + blocIndemnites(r) + blocNet(r) + "</div>" +
+    '<div class="b-deux">' + blocIndemnites(r) + blocNet(r, cumul) + "</div>" +
     (aDesEstimations ? '<p class="b-note">* Montant estimé selon la méthode de calcul de Pajemploi. Le bulletin émis par Pajemploi fait foi.</p>' : "") +
     blocPied(r, compteurs) +
     '<p class="b-note centre">Dans votre intérêt, et pour vous aider à faire valoir vos droits, conservez ce bulletin de salaire sans limitation de durée.</p>' +
@@ -173,7 +197,7 @@ export function rendre(app) {
     (r.valide ? "" : '<span class="pastille">Mois non validé</span>') +
     '<button type="button" class="principal" data-action="imprimer">Imprimer ou enregistrer en PDF</button></section>' +
     '<div class="sans-impression">' + r.alertes.map((x) => '<p class="alerte">' + h(x) + "</p>").join("") + "</div>" +
-    htmlBulletin(r, C.compteursConges(donnees, annee, mois));
+    htmlBulletin(r, C.compteursConges(donnees, annee, mois), C.cumulImposable(donnees, annee, mois));
 }
 
 export function surClic(app, action) {
