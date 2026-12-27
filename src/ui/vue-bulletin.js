@@ -149,10 +149,10 @@ function blocNet(r, cumul) {
 
 function blocPied(r, cp) {
   const p = r.parametres, t = r.totaux, a = r.ajustements;
-  const an = cp.anneePeriode;
+  const an = cp.annee;
   const rang = (libelle, n1, enCours) => "<tr><th>" + libelle + '</th><td class="num">' + n1 + '</td><td class="num">' + enCours + "</td></tr>";
   const jours = (n) => nombre(n, n % 1 ? 1 : 0);
-  return '<div class="b-pied"><div><table class="b-table"><thead><tr><th>Congés payés (jours ouvrables)</th><th>' + (an - 1) + "–" + an + "</th><th>" + an + "–" + (an + 1) + "</th></tr></thead><tbody>" +
+  return '<div class="b-pied"><div><table class="b-table"><thead><tr><th>Congés payés (jours)</th><th>' + (an - 1) + "</th><th>" + an + "</th></tr></thead><tbody>" +
     rang("Mois travaillés", cp.n1.mois, cp.enCours.mois) +
     rang("Acquis (2,5 jours par mois)", jours(cp.n1.acquis), jours(cp.enCours.acquis)) +
     rang("Pris", jours(cp.n1.pris), jours(cp.enCours.pris)) +

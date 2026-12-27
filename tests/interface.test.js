@@ -145,6 +145,7 @@ test("écran Mois : statuts, heures déduites et éléments du mois", () => {
   assert.match(a.texte("#resume"), /Régularisation\s*12,50/);
   a.cliquer('[data-action="aide-cp"]');
   assert.match(a.texte("#aide-cp"), /Dixième/);
+  assert.match(a.texte("#aide-cp"), /Année de référence\s*2025/, "l'aide porte sur la dernière année civile close");
   assert.deepEqual(a.erreurs, []);
 });
 
@@ -178,6 +179,7 @@ test("écran Bulletin", () => {
   assert.ok(!a.texte(".b-signature").includes("abattement") && a.texte(".b-encadre").includes("abattement fiscal"), "l'abattement fiscal a quitté le bloc signature");
   assert.match(a.texte(".b-encadre"), /journées de 8 h et plus : \d+$/, "seul le nombre de journées de 8 h et plus est indiqué");
   assert.equal(a.tous(".b-signatures div").length, 2, "deux emplacements de signature");
+  assert.match(a.texte(".b-pied table"), /Congés payés \(jours\)20252026Mois travaillés1212Acquis \(2,5 jours par mois\)3030Pris10Reste à prendre2930/, "compteurs par année civile : le jour posé solde d'abord l'année la plus ancienne");
   assert.match(bulletin, /Salaire brut corrigé URSSAF/);
   assert.match(bulletin, /période du 01\/12\/2026 au 31\/12\/2026 inclus — payé le 05\/01\/2027/);
   assert.match(bulletin, /Congés payés pris le 02\/12/);
@@ -225,6 +227,11 @@ test("écran Paramètres : contrat, grille d'entretien, barèmes", () => {
   a.cliquer('[data-action="supprimer-grille"]');
   assert.deepEqual(grilles().map((g) => g.depuis), ["2026-01-01", "2026-12-01", "2027-01-01"]);
 
+  // Congés pris hors de l'outil, par année civile
+  assert.deepEqual(a.tous("[data-conges]").map((c) => c.dataset.conges), ["2025", "2026"], "l'année précédente et l'année en cours");
+  a.changer('[data-conges="2025"]', "21.5");
+  assert.equal(a.sauve().parametres.conges.prisHorsOutil["2025"], 21.5);
+
   a.un("#date-bareme").value = "2027-01-01";
   a.cliquer('[data-action="nouveau-bareme"]');
   a.changer('[data-bareme="pmss"]', "4100");
@@ -240,7 +247,7 @@ test("validation d'un mois : plus rien ne peut le modifier", () => {
   const a = ouvrir();
   a.changer(jour("2026-12-01", "depart"), "19:00");
   a.cliquer('[data-action="aide-cp"]');
-  assert.ok(a.existe('[data-action="reporter-cp"]'), "le report des congés est proposé tant que le mois est ouvert");
+  assert.match(a.texte("#aide-cp"), /Année de référence\s*2025/, "l'aide aux congés est disponible tant que le mois est ouvert");
   a.cliquer('[data-action="valider"]');
   const net = () => a.texte("#resume").match(/Net à payer\s*([\d\s,]+€)/)[1];
   const fige = net();

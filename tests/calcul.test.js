@@ -311,29 +311,58 @@ test("alerte si l'entretien passe sous le minimum conventionnel", () => {
   egal(C.calculerMois(d, 2026, 12).alertes.length, 1, "alertes");
 });
 
-test("compteurs de congés payés", () => {
+test("congés payés : suivi par année civile, un jour posé compte pour un jour", () => {
   const d = donnees((x) => {
     x.parametres.contrat.dateDebut = "2025-01-06";
-    ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"].forEach((date) => { x.jours[date] = { statut: "conge_paye" }; });
-    x.parametres.conges.prisNonSaisis["2026"] = 30;
+    x.parametres.conges.prisHorsOutil = { 2025: 21.5 }; // pris en 2025, avant l'outil
+    x.jours["2026-01-02"] = { statut: "conge_paye" };
+    ["20", "21", "22", "23", "24"].forEach((j) => { x.jours["2026-04-" + j] = { statut: "conge_paye" }; });
+    for (let j = 6; j <= 27; j++) {
+      const date = C.iso(2026, 7, j);
+      if (C.jourSemaine(date) <= 5 && j !== 28) x.jours[date] = { statut: "conge_paye" };
+    }
   });
-  const c = C.compteursConges(d, 2026, 12);
-  egal(c.anneePeriode, 2026, "période");
-  egal(c.n1.acquis, 30, "acquis N-1");
-  egal(c.n1.reste, 0, "reste N-1");
-  egal(c.enCours.mois, 7, "mois travaillés");
-  egal(c.enCours.acquis, 17.5, "acquis en cours");
-  egal(c.enCours.pris, 5, "pris par anticipation (4 jours posés = 5 jours ouvrables)");
+  const de = (c) => [c.n1.mois, c.n1.acquis, c.n1.pris, c.n1.reste, c.enCours.mois, c.enCours.acquis, c.enCours.pris, c.enCours.reste];
+  assert.deepEqual(de(C.compteursConges(d, 2026, 1)), [12, 30, 22.5, 7.5, 1, 2.5, 0, 2.5], "janvier : 21,5 + 1 jour pris sur 2025");
+  assert.deepEqual(de(C.compteursConges(d, 2026, 4)), [12, 30, 27.5, 2.5, 4, 10, 0, 10], "avril : une semaine de plus, soit 5 jours");
+  assert.deepEqual(de(C.compteursConges(d, 2026, 7)), [12, 30, 30, 0, 7, 17.5, 13.5, 4], "juillet : 2025 soldée, le reste pris sur 2026");
+  assert.deepEqual(de(C.compteursConges(d, 2026, 11)), [12, 30, 30, 0, 11, 27.5, 13.5, 14], "novembre : 14 jours à prendre");
+  egal(C.compteursConges(d, 2026, 11).annee, 2026);
+  // L'année suivante, rien ne repart de zéro : 2026 devient l'année précédente.
+  assert.deepEqual(de(C.compteursConges(d, 2027, 2)), [12, 30, 13.5, 16.5, 2, 5, 0, 5], "février 2027");
 });
 
-test("aide congés payés : dixième contre maintien", () => {
+test("congés payés : début de contrat en cours d'année, jours pris par anticipation, contrat sans date", () => {
+  const d = donnees((x) => {
+    x.parametres.contrat.dateDebut = "2026-09-15";
+    x.jours["2026-10-05"] = { statut: "conge_paye" };
+  });
+  const c = C.compteursConges(d, 2026, 10);
+  assert.deepEqual([c.n1.acquis, c.enCours.mois, c.enCours.acquis, c.enCours.pris, c.enCours.reste], [0, 2, 5, 1, 4], "septembre et octobre");
+  ["06", "07", "08", "09", "12", "13"].forEach((j) => { d.jours["2026-10-" + j] = { statut: "conge_paye" }; });
+  egal(C.compteursConges(d, 2026, 10).enCours.reste, -2, "7 jours pris pour 5 acquis : reste négatif");
+
+  // Sans date de début, le suivi part de la plus ancienne année connue.
+  const sansDate = donnees((x) => { x.parametres.conges.prisHorsOutil = { 2025: 21.5 }; });
+  assert.deepEqual([C.compteursConges(sansDate, 2027, 1).n1.reste, C.compteursConges(sansDate, 2027, 1).enCours.acquis], [38.5, 2.5], "le reliquat de 2025 s'ajoute à celui de 2026");
+});
+
+test("congés payés : un instantané de l'ancien suivi (1er juin – 31 mai) est recalculé", () => {
+  const d = donnees((x) => { x.jours["2026-12-28"] = { statut: "conge_paye" }; });
+  valider(d, 2026, 12);
+  egal(C.compteursConges(d, 2026, 12).annee, 2026, "instantané au nouveau format");
+  d.mois["2026-12"].valide.conges = { anneePeriode: 2026, n1: { mois: 12, acquis: 30, pris: 19, reste: 11 }, enCours: { mois: 7, acquis: 17.5, pris: 0, reste: 17.5 } };
+  assert.deepEqual(C.compteursConges(d, 2026, 12).enCours, { mois: 12, acquis: 30, pris: 0, reste: 30 }, "ancien format ignoré : compteur recalculé par année civile");
+});
+
+test("aide congés payés : dixième contre maintien, sur une année civile", () => {
   const a = C.aideCongesPayes(donnees(), 2026);
   egal(a.moisComptes, 12, "mois");
   egal(a.joursAcquis, 30, "jours acquis");
   egal(a.brutReference, 12 * 67951, "brut de référence");
-  egal(a.maintien, 78405, "maintien : 5 semaines");
+  egal(a.maintien, 94086, "maintien : 30 jours posés, soit 6 semaines de 35 h");
   egal(a.dixieme, 81541, "dixième");
-  egal(a.complement, 3136, "complément");
+  egal(a.complement, 0, "le maintien est plus favorable : rien à verser en plus");
 });
 
 test("salaire brut corrigé URSSAF : bulletin d'exemple reproduit de bout en bout", () => {
@@ -440,7 +469,7 @@ test("mois validé : son résultat est figé, quoi qu'il arrive ensuite", () => 
 
   d.parametres.contrat.tauxHoraireBrut = 5; // paramètres
   d.parametres.baremes.forEach((b) => { b.cotisations[2].salarie = 9; }); // barème
-  d.parametres.conges.prisNonSaisis[2026] = 12; // compteurs de congés
+  d.parametres.conges.prisHorsOutil[2026] = 12; // compteurs de congés
   d.jours["2026-11-30"] = { depart: "22:00" }; // mois voisin, même semaine
   d.jours["2027-01-04"] = { statut: "absence_deduite" };
   d.mois["2026-11"] = { ajustements: { regularisation: 50 } };
@@ -569,13 +598,14 @@ test("un fichier ancien est complété, un fichier invalide est refusé", () => 
 
   // Ancien format : une seule grille d'entretien, sans date.
   const grilleAncienne = { forfait: 3.41, paliers: [{ minutes: 480, montant: 3.52 }], pasAuDela: 0.11 };
-  const migre = normaliser({ parametres: { indemnites: { entretien: grilleAncienne, repas: 0 } }, jours: {},
+  const migre = normaliser({ parametres: { indemnites: { entretien: grilleAncienne, repas: 0 }, conges: { prisNonSaisis: { 2026: 12 } } }, jours: {},
     mois: { "2027-01": { valide: { le: "2027-02-01", parametres: { indemnites: { entretien: grilleAncienne } }, resultat: C.calculerMois(donnees(), 2027, 1) } } } });
   const grilles = migre.parametres.indemnites.grillesEntretien;
   egal(grilles.length, 3, "trois grilles après migration");
   egal(grilles.map((g) => g.depuis).join(" "), "2026-01-01 2026-11-01 2026-12-01", "les deux grilles antérieures fournies avec l'outil, puis l'ancienne");
   egal(grilles[2].forfait, 3.41, "l'ancienne grille garde ses montants");
   egal(migre.parametres.indemnites.entretien, undefined, "l'ancien champ disparaît");
+  assert.deepEqual(migre.parametres.conges, { prisHorsOutil: {} }, "l'ancien réglage des congés, par période juin–mai, n'est pas repris");
   egal(migre.mois["2027-01"].valide.parametres.indemnites.grillesEntretien.length, 1, "un mois validé garde la seule grille qui a servi");
 
   const sain = normaliser({ parametres: { contrat: null, indemnites: "x" } });

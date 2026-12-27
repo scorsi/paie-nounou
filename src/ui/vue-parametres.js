@@ -90,10 +90,9 @@ function sectionIndemnites(p, annee, mois, index) {
     '<tr><td><input type="time" data-palier="' + i + '" data-champ="minutes" value="' + C.heureDe(pal.minutes) + '" aria-label="Durée de présence"></td>' +
     '<td><input type="number" step="0.01" min="0" class="court" data-palier="' + i + '" data-champ="montant" value="' + h(pal.montant) + '" aria-label="Montant"></td>' +
     '<td><button type="button" class="lien" data-action="supprimer-palier" data-index="' + i + '">Supprimer</button></td></tr>').join("");
-  const periode = C.debutPeriode(annee, mois);
-  const conges = [periode - 1, periode].map((an) =>
-    '<label class="champ"><span>Du 1er juin ' + an + " au 31 mai " + (an + 1) + ' inclus</span><input type="number" step="0.5" min="0" data-conges="' + an + '" value="' +
-    h(p.conges.prisNonSaisis[an] ?? "") + '"></label>').join("");
+  const conges = [annee - 1, annee].map((an) =>
+    '<label class="champ"><span>Jours pris en ' + an + '</span><input type="number" step="0.5" min="0" data-conges="' + an + '" value="' +
+    h(p.conges.prisHorsOutil[an] ?? "") + '"></label>').join("");
   const nombreG = (libelle, cle, aide) =>
     '<label class="champ"><span>' + libelle + '</span><input type="number" min="0" step="0.01" data-grille="' + cle + '" value="' + h(g[cle]) + '">' +
     (aide ? "<small>" + aide + "</small>" : "") + "</label>";
@@ -119,8 +118,9 @@ function sectionIndemnites(p, annee, mois, index) {
     '<div class="barre"><button type="button" data-action="ajouter-palier">Ajouter un palier</button><span class="pousse"></span>' +
     (grilles.length > 1 ? '<button type="button" class="danger" data-action="supprimer-grille">Supprimer cette grille</button>' : "") + "</div></div>" +
 
-    '<div class="carte"><h2>Congés payés déjà pris</h2><p class="aide">Jours ouvrables pris pendant la période et non saisis dans l\'outil ' +
-    "(par exemple avant sa mise en service). Ils s'ajoutent aux jours « Congé payé » saisis dans le mois.</p>" +
+    '<div class="carte"><h2>Congés payés pris hors de l\'outil</h2><p class="aide">Le suivi des congés se fait par année civile : 2,5 jours acquis par mois, ' +
+    "un jour posé compté pour un jour, et les jours pris soldent d'abord l'année la plus ancienne. Indiquer ici les jours pris qui ne sont pas marqués " +
+    "« Congé payé » dans l'outil, par exemple ceux d'avant sa mise en service. La date de début du contrat, plus haut, fixe le point de départ du suivi.</p>" +
     '<div class="grille">' + conges + "</div></div>";
 }
 
@@ -238,8 +238,8 @@ export function surChange(app, cible, zone) {
       grille[d.grille] = valeurDe(cible);
     }
   } else if (d.conges) {
-    if (cible.value === "") delete p.conges.prisNonSaisis[d.conges];
-    else p.conges.prisNonSaisis[d.conges] = Number(cible.value);
+    if (cible.value === "") delete p.conges.prisHorsOutil[d.conges];
+    else p.conges.prisHorsOutil[d.conges] = Number(cible.value);
   } else if (d.bareme) {
     const bareme = p.baremes[indexBareme(app)];
     if (d.bareme === "depuis") {

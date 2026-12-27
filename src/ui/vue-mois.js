@@ -186,21 +186,21 @@ function htmlAjustements(r, saisis) {
     champ("Cumul arrêté au", "dateCumulImposable", { type: "date", aide: "Date indiquée sur le bulletin Pajemploi. Ces deux champs restent modifiables après validation." }) +
     (r.valide ? "" :
       '<details><summary>Aide au calcul des congés payés</summary><div id="aide-cp">' +
-      '<p class="aide">Compare le maintien de salaire et le dixième du brut sur la dernière période de référence close (1er juin – 31 mai).</p>' +
+      '<p class="aide">Compare le maintien de salaire et le dixième du brut sur la dernière année civile close.</p>' +
       '<button type="button" data-action="aide-cp">Calculer</button></div></details>');
 }
 
 function htmlAideConges(aide) {
   return '<table class="resume">' +
-    "<tr><td>Période de référence</td><td class=\"num\">" + "du " + dateFr(aide.debut) + " au " + dateFr(aide.fin) + " inclus</td></tr>" +
+    "<tr><td>Année de référence</td><td class=\"num\">" + aide.annee + "</td></tr>" +
     "<tr><td>Mois pris en compte</td><td class=\"num\">" + aide.moisComptes + "</td></tr>" +
-    "<tr><td>Jours ouvrables acquis</td><td class=\"num\">" + aide.joursAcquis + "</td></tr>" +
+    "<tr><td>Jours acquis</td><td class=\"num\">" + aide.joursAcquis + "</td></tr>" +
     "<tr><td>Brut de la période</td><td class=\"num\">" + euros(aide.brutReference) + "</td></tr>" +
     "<tr><td>Dixième</td><td class=\"num\">" + euros(aide.dixieme) + "</td></tr>" +
     "<tr><td>Maintien de salaire</td><td class=\"num\">" + euros(aide.maintien) + "</td></tr>" +
     '<tr class="total"><td>Complément à verser</td><td class="num">' + euros(aide.complement) + "</td></tr></table>" +
     (aide.moisSaisis < aide.moisComptes
-      ? '<p class="aide">' + (aide.moisComptes - aide.moisSaisis) + " mois de la période n'ont aucune saisie dans l'outil : ils sont comptés au salaire de base, sans heures complémentaires.</p>"
+      ? '<p class="aide">' + (aide.moisComptes - aide.moisSaisis) + " mois de l'année n'ont aucune saisie dans l'outil : ils sont comptés au salaire de base actuel, sans heures complémentaires.</p>"
       : "") +
     (aide.complement ? '<button type="button" data-action="reporter-cp" data-montant="' + aide.complement / 100 + '">Reporter dans « Congés payés (brut) »</button>' : "");
 }
@@ -335,7 +335,7 @@ export function surClic(app, action, bouton, zone) {
     });
     delete donnees.mois[cle];
   } else if (action === "aide-cp") {
-    zone.querySelector("#aide-cp").innerHTML = htmlAideConges(C.aideCongesPayes(donnees, C.debutPeriode(annee, mois)));
+    zone.querySelector("#aide-cp").innerHTML = htmlAideConges(C.aideCongesPayes(donnees, annee - 1));
     return;
   } else if (action === "reporter-cp") {
     const m = enregistrementMois(app);

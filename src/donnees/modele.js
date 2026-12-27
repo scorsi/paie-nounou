@@ -21,9 +21,9 @@ export function parametresParDefaut() {
     enfant: { nom: "", dateNaissance: "" },
     contrat: CONTRAT,
     indemnites: INDEMNITES,
-    // Jours ouvrables de congés déjà pris et non saisis dans l'outil, par période
-    // de référence (clé = année du 1er juin qui ouvre la période).
-    conges: { prisNonSaisis: {} },
+    // Jours de congés pris sans avoir été saisis dans l'outil (par exemple avant sa
+    // mise en service), par année civile où ils ont été pris.
+    conges: { prisHorsOutil: {} },
     baremes: BAREMES,
   });
 }
@@ -80,6 +80,9 @@ function migrerEntretien(parametres, instantane) {
 
 function completerParametres(parametres, modele, instantane = false) {
   migrerEntretien(parametres, instantane);
+  // L'ancien suivi des congés, par période du 1er juin au 31 mai, est abandonné :
+  // ses jours « déjà pris » n'ont pas le même sens dans le suivi par année civile.
+  if (estObjet(parametres.conges)) delete parametres.conges.prisNonSaisis;
   // Dans le planning, « null » veut dire « jour non prévu » : on le conserve.
   // Un jour absent du fichier, lui, reçoit l'horaire par défaut.
   const saisi = estObjet(parametres.contrat) && estObjet(parametres.contrat.planning) ? { ...parametres.contrat.planning } : {};

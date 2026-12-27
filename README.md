@@ -124,6 +124,16 @@ Les grilles sont datées, comme les barèmes : chacune s'applique à partir de s
 
 Une grille se définit par un montant sous le premier palier, des paliers (« à partir de telle durée de présence »), et un supplément par quart d'heure au-delà du dernier palier, nul pour une grille par paliers. Elles se modifient dans « Paramètres > Grilles d'indemnité d'entretien » ; pour un changement de montants, créer une nouvelle grille à la date du changement.
 
+### Les congés payés
+
+Le suivi se fait **par année civile**, et non sur la période du 1er juin au 31 mai que retient la convention. C'est un choix de ce contrat ; il ne retire rien à la salariée.
+
+- **Acquis** : 2,5 jours par mois travaillé dans l'année, 30 au maximum.
+- **Pris** : un jour par jour marqué « Congé payé » (une semaine de congé compte 5 jours, pas 6), plus les jours pris hors de l'outil, à indiquer par année dans les paramètres.
+- **Imputation** : les jours pris soldent d'abord l'année la plus ancienne. Le bulletin montre l'année précédente et l'année en cours.
+
+C'est un registre tenu depuis la date de début du contrat : rien ne repart de zéro en cours de route. L'indemnité de congés payés elle-même se saisit à la main ; une aide compare, pour la dernière année civile close, le maintien de salaire et le dixième du brut.
+
 ### Le cumul imposable
 
 Le bulletin rappelle le cumul imposable de l'année fiscale. Un salaire compte pour l'année où il est payé : celle de la date de paiement saisie, ou à défaut l'année suivante pour un mois de décembre.
@@ -163,7 +173,7 @@ Valeurs déclarées :
 
 - **CDI en année complète uniquement.** Ni CDD (pas d'indemnité de précarité), ni accueil sur 46 semaines ou moins.
 - **Un seul contrat** : une salariée, un enfant, des horaires qui ne dépassent pas 45 h par semaine.
-- **Congés payés** : les compteurs du bulletin sont indicatifs. Un jour posé est converti en jours ouvrables au prorata (6 pour une semaine complète), sans appliquer le décompte exact jour par jour ni le fractionnement. L'indemnité elle-même se saisit à la main, avec une aide qui compare maintien de salaire et dixième.
+- **Congés payés** : pas de demi-journée dans la saisie des jours (les demi-journées passent par les jours pris hors de l'outil), pas de jours de fractionnement, et l'indemnité elle-même se saisit à la main.
 - **Régularisation, indemnité de rupture** : montants à saisir, non calculés.
 - **Règles conventionnelles non contrôlées** : la limite de 5 jours d'absence pour enfant malade, et les conditions de paiement d'un férié chômé. C'est le statut choisi pour le jour qui décide.
 - **Plafond annuel d'exonération fiscale** des heures complémentaires (7 500 €) : non suivi.
