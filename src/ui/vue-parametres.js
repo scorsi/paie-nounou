@@ -92,7 +92,7 @@ function sectionIndemnites(p, annee, mois, index) {
     '<td><button type="button" class="lien" data-action="supprimer-palier" data-index="' + i + '">Supprimer</button></td></tr>').join("");
   const periode = C.debutPeriode(annee, mois);
   const conges = [periode - 1, periode].map((an) =>
-    '<label class="champ"><span>Du 1er juin ' + an + " au 31 mai " + (an + 1) + '</span><input type="number" step="0.5" min="0" data-conges="' + an + '" value="' +
+    '<label class="champ"><span>Du 1er juin ' + an + " au 31 mai " + (an + 1) + ' inclus</span><input type="number" step="0.5" min="0" data-conges="' + an + '" value="' +
     h(p.conges.prisNonSaisis[an] ?? "") + '"></label>').join("");
   const nombreG = (libelle, cle, aide) =>
     '<label class="champ"><span>' + libelle + '</span><input type="number" min="0" step="0.01" data-grille="' + cle + '" value="' + h(g[cle]) + '">' +

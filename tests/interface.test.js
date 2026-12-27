@@ -171,14 +171,14 @@ test("écran Bulletin", () => {
   assert.match(bulletin, /Salaire de base brut mensuel4,48 €151,66/, "taux et heures tronqués à deux décimales : 4,4803 et 151,6667");
   assert.match(bulletin, /Salaire horaire brut de base4,48 €/);
   assert.match(bulletin, /DéclarationUrssaf service Pajemploi99000 VILLE-EXEMPLE/, "adresse de déclaration");
-  assert.match(a.tous(".b-note")[1].textContent, /^AD — du 07\/12 au 08\/12 : Congé sans solde · le 09\/12 : Enfant malade \(non accueilli\) — fièvre · le 10\/12 : 1 h déduite\(s\) — arrivée tardive$/, "motifs des absences déduites");
+  assert.match(a.tous(".b-note")[1].textContent, /^AD — du 07\/12 au 08\/12 inclus : Congé sans solde · le 09\/12 : Enfant malade \(non accueilli\) — fièvre · le 10\/12 : 1 h déduite\(s\) — arrivée tardive$/, "motifs des absences déduites");
   assert.match(a.tous(".b-note")[0].textContent, /AD : absence déduite$/, "la légende est seule sur sa ligne");
   assert.match(a.tous(".b-note")[2].textContent, /^Les heures d'un férié chômé/);
   assert.match(bulletin, /Cumul imposable de l'année fiscale 2027 au 12\/01\/2027612,40 €/);
   assert.ok(!a.texte(".b-signature").includes("abattement") && a.texte(".b-encadre").includes("abattement fiscal"), "l'abattement fiscal a quitté le bloc signature");
   assert.equal(a.tous(".b-signatures div").length, 2, "deux emplacements de signature");
   assert.match(bulletin, /Salaire brut corrigé URSSAF/);
-  assert.match(bulletin, /payé le 05\/01\/2027/);
+  assert.match(bulletin, /période du 01\/12\/2026 au 31\/12\/2026 inclus — payé le 05\/01\/2027/);
   assert.match(bulletin, /Congés payés pris le 02\/12/);
   assert.match(bulletin, /5,00 %/);
   assert.equal(a.tous(".b-calendrier tr").length, 16, "deux bandes de huit rangs");

@@ -586,6 +586,6 @@ test("un statut inconnu dans les données est ignoré", () => {
 
 test("regroupement des congés : seul un week-end ne coupe pas une période", () => {
   egal(periodes(["2026-12-07", "2026-12-09"]), "le 07/12, le 09/12", "lundi et mercredi restent séparés");
-  egal(periodes(["2026-12-04", "2026-12-07", "2026-12-08"]), "du 04/12 au 08/12", "vendredi, lundi, mardi");
-  egal(periodes(["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]), "du 28/12 au 31/12");
+  egal(periodes(["2026-12-04", "2026-12-07", "2026-12-08"]), "du 04/12 au 08/12 inclus", "vendredi, lundi, mardi");
+  egal(periodes(["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]), "du 28/12 au 31/12 inclus");
 });

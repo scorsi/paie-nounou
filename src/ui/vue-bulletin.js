@@ -169,7 +169,7 @@ export function htmlBulletin(r, compteurs, cumul) {
   const a = r.ajustements;
   const aDesEstimations = [a.exonerationPajemploi, a.netImposablePajemploi].some((v) => v === undefined || v === "");
   return '<article class="bulletin">' +
-    '<header class="b-titre"><h1>Bulletin de salaire</h1><p>' + titreMois(r.annee, r.mois) + " — période du " + dateFr(r.debut) + " au " + dateFr(r.fin) +
+    '<header class="b-titre"><h1>Bulletin de salaire</h1><p>' + titreMois(r.annee, r.mois) + " — période du " + dateFr(r.debut) + " au " + dateFr(r.fin) + " inclus" +
     (dateFr(a.datePaiement) ? " — payé le " + dateFr(a.datePaiement) : "") + "</p></header>" +
     '<p class="b-convention">Convention collective nationale des particuliers employeurs et de l\'emploi à domicile (IDCC 3239) — ' +
     "Assistant maternel agréé — Code NAF 88.91A</p>" +

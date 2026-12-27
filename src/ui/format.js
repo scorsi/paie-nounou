@@ -62,7 +62,8 @@ function seSuivent(avant, apres) {
   return ecart === 1 || (ecart === 3 && jourSemaine(avant) === 5);
 }
 
-// Regroupe des dates en périodes : "du 28/12 au 31/12". Seul un week-end ne coupe pas la période.
+// Regroupe des dates en périodes : "du 28/12 au 31/12 inclus". Seul un week-end ne coupe pas
+// la période. « inclus » lève le doute sur le dernier jour, qui fait partie de la période.
 export function periodes(dates) {
   const groupes = [];
   dates.slice().sort().forEach((date) => {
@@ -71,5 +72,5 @@ export function periodes(dates) {
     else groupes.push({ debut: date, fin: date });
   });
   const court = (d) => d.slice(8) + "/" + d.slice(5, 7);
-  return groupes.map((g) => (g.debut === g.fin ? "le " + court(g.debut) : "du " + court(g.debut) + " au " + court(g.fin))).join(", ");
+  return groupes.map((g) => (g.debut === g.fin ? "le " + court(g.debut) : "du " + court(g.debut) + " au " + court(g.fin) + " inclus")).join(", ");
 }

@@ -192,7 +192,7 @@ function htmlAjustements(r, saisis) {
 
 function htmlAideConges(aide) {
   return '<table class="resume">' +
-    "<tr><td>Période de référence</td><td class=\"num\">" + dateFr(aide.debut) + " – " + dateFr(aide.fin) + "</td></tr>" +
+    "<tr><td>Période de référence</td><td class=\"num\">" + "du " + dateFr(aide.debut) + " au " + dateFr(aide.fin) + " inclus</td></tr>" +
     "<tr><td>Mois pris en compte</td><td class=\"num\">" + aide.moisComptes + "</td></tr>" +
     "<tr><td>Jours ouvrables acquis</td><td class=\"num\">" + aide.joursAcquis + "</td></tr>" +
     "<tr><td>Brut de la période</td><td class=\"num\">" + euros(aide.brutReference) + "</td></tr>" +
