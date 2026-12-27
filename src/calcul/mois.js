@@ -107,11 +107,21 @@ export function calculerMois(donnees, annee, mois) {
   const majorees = montantMinutes(t.majoreesMin, mens.taux10k, contrat.tauxMajoration);
   // Supplément de majoration pour des heures du mois précédent, payées alors au taux normal
   const majorationReport = Math.round((reportMajoreesMin * mens.taux10k * (Number(contrat.tauxMajoration) || 0)) / 600000);
+  // Pajemploi n'accepte que des heures entières : le total du mois des heures
+  // complémentaires, et celui des heures majorées, sont arrondis à l'heure
+  // supérieure. La fraction d'heure ajoutée est payée, sur une ligne à part, pour
+  // que le salaire déclaré corresponde aux heures déclarées.
+  const heuresComplementaires = Math.ceil(t.complementairesMin / 60);
+  const heuresMajorees = Math.ceil(t.majoreesMin / 60);
+  const arrondiMin = heuresComplementaires * 60 - t.complementairesMin + heuresMajorees * 60 - t.majoreesMin;
+  const arrondiPajemploi =
+    montantMinutes(heuresComplementaires * 60, mens.taux10k, contrat.tauxMajorationComplementaires) - complementaires +
+    montantMinutes(heuresMajorees * 60, mens.taux10k, contrat.tauxMajoration) - majorees;
   // Retenue pour absence : salaire mensualisé × heures d'absence / heures qui auraient dû être travaillées dans le mois
   const retenue = t.theoriqueMin > 0 ? Math.round((base * Math.min(t.deduitMin, t.theoriqueMin)) / t.theoriqueMin) : 0;
   const regularisation = centimes(aj.regularisation);
   const congesPayes = centimes(aj.congesPayes);
-  const brut = base + complementaires + majorees + majorationReport + t.majorationFerie - retenue + regularisation + congesPayes;
+  const brut = base + complementaires + majorees + arrondiPajemploi + majorationReport + t.majorationFerie - retenue + regularisation + congesPayes;
 
   if (bareme.salaireHoraireMinimum && contrat.tauxHoraireBrut < bareme.salaireHoraireMinimum) {
     alertes.push("Le taux horaire brut est inférieur au minimum conventionnel (" + enEuros(centimes(bareme.salaireHoraireMinimum)) + ").");
@@ -122,25 +132,30 @@ export function calculerMois(donnees, annee, mois) {
     alertes.push("Le brut dépasse le plafond de la Sécurité sociale : les cotisations de la tranche 2 ne sont pas calculées.");
   }
 
-  const cotisations = calculerCotisations(brut, bareme);
-  const netDeclare = brut - cotisations.totalSalarie;
+  // Le salaire net à déclarer se déduit du brut calculé ci-dessus.
+  const netDeclare = brut - calculerCotisations(brut, bareme).totalSalarie;
+
+  /*
+   * « Salaire brut corrigé URSSAF » : l'Urssaf ne reçoit que le net. Il
+   * reconstitue le brut (net ÷ coefficient de conversion) et calcule ses
+   * cotisations dessus. Ce brut peut différer d'un ou deux centimes du brut
+   * calculé ; c'est lui, avec ses cotisations, qui figure sur le bulletin Pajemploi.
+   */
+  const coef = coefficientNet(bareme);
+  const brutUrssaf = coef > 0 ? Math.round(netDeclare / coef) : brut;
+  const cotisations = calculerCotisations(brutUrssaf, bareme);
 
   // ---- valeurs à déclarer à Pajemploi
-  const coef = coefficientNet(bareme);
   const tauxNet = Math.round((mens.taux10k * coef) / 100); // centimes par heure
-  const brutHeuresSup = complementaires + majorees + majorationReport;
-  // Heures normales : rémunération hors heures en plus ÷ taux horaire, à l'entier le plus proche
-  const heuresNormales = mens.taux10k > 0 ? Math.round((Math.max(0, brut - brutHeuresSup) * 100) / mens.taux10k) : 0;
-  // Pajemploi n'accepte que des heures entières : le total du mois est arrondi à l'heure supérieure.
-  // C'est le seul arrondi d'heures ; la paie, elle, se fait au quart d'heure.
-  const heuresComplementaires = Math.ceil(t.complementairesMin / 60);
-  const heuresMajorees = Math.ceil(t.majoreesMin / 60);
+  const brutHeuresSup = complementaires + majorees + arrondiPajemploi + majorationReport;
+  // Heures normales : rémunération hors heures en plus ÷ taux horaire, arrondie elle aussi à l'heure supérieure
+  const heuresNormales = mens.taux10k > 0 ? Math.ceil((Math.max(0, brut - brutHeuresSup) * 100) / mens.taux10k - 1e-9) : 0;
   // Jours d'activité : jours mensualisés, réduits au prorata des journées entières non rémunérées
   const joursMensualises = Math.ceil(mens.joursMensuels - 1e-9);
   const joursActivite = t.joursPrevus ? Math.round((joursMensualises * (t.joursPrevus - t.joursDeduits)) / t.joursPrevus) : 0;
 
   const fiscal = fiscalPajemploi({
-    brut,
+    brut: brutUrssaf,
     netDeclare,
     csgNonDeductible: cotisations.csgNonDeductible,
     heuresNormales,
@@ -176,11 +191,12 @@ export function calculerMois(donnees, annee, mois) {
     totaux: t,
     mensualisation: mens,
     remuneration: {
-      base, complementaires, majorees, majorationReport, reportMajoreesMin, majorationFerie: t.majorationFerie,
+      base, complementaires, majorees, arrondiPajemploi, arrondiMin, majorationReport, reportMajoreesMin, majorationFerie: t.majorationFerie,
       retenue, regularisation, congesPayes, brut,
       tauxComplementaires10k: Math.round((mens.taux10k * (100 + (Number(contrat.tauxMajorationComplementaires) || 0))) / 100),
       tauxMajorees10k: Math.round((mens.taux10k * (100 + (Number(contrat.tauxMajoration) || 0))) / 100),
     },
+    brutUrssaf,
     cotisations,
     netDeclare,
     indemnites: {
@@ -200,7 +216,7 @@ export function calculerMois(donnees, annee, mois) {
     acompte,
     netSocial: netDeclare + exoneration,
     netAPayer: netAvantImpot - impot - acompte,
-    coutEmployeur: brut + cotisations.totalEmployeur + totalIndemnites,
+    coutEmployeur: brutUrssaf + cotisations.totalEmployeur + totalIndemnites,
     pajemploi: {
       joursActivite, heuresNormales, heuresComplementaires, heuresMajorees,
       tauxHoraireNet: tauxNet,

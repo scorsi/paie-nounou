@@ -18,6 +18,10 @@ export function lignesRemuneration(r) {
       base: tauxHoraire(rem.tauxMajorees10k), nombre: heures(t.majoreesMin), montant: rem.majorees, toujours: true,
     },
     {
+      libelle: "Arrondi à l'heure supérieure des heures déclarées à Pajemploi",
+      nombre: heures(rem.arrondiMin || 0), montant: rem.arrondiPajemploi || 0,
+    },
+    {
       libelle: "Majoration d'heures du mois précédent (semaine à cheval, déjà payées au taux normal)",
       base: tauxHoraire(rem.tauxMajorees10k - m.taux10k), nombre: heures(rem.reportMajoreesMin || 0), montant: rem.majorationReport || 0,
     },

@@ -72,7 +72,9 @@ function blocRemuneration(r) {
     lignesRemuneration(r).map((l) =>
       "<tr><td>" + h(l.libelle) + '</td><td class="num">' + h(l.base || "") + '</td><td class="num">' + h(l.nombre || "") +
       '</td><td class="num">' + (l.montant ? montant(l.montant) : "") + "</td></tr>").join("") +
-    '</tbody><tfoot><tr><th colspan="3">Total brut</th><td class="num">' + montant(r.remuneration.brut) + "</td></tr></tfoot></table>";
+    '</tbody><tfoot><tr><th colspan="3">Total brut</th><td class="num">' + montant(r.remuneration.brut) + "</td></tr>" +
+    '<tr><th colspan="3">Salaire brut corrigé URSSAF (recalculé à partir du net déclaré, base des cotisations)</th><td class="num">' +
+    montant(r.brutUrssaf ?? r.remuneration.brut) + "</td></tr></tfoot></table>";
 }
 
 function blocCotisations(r) {

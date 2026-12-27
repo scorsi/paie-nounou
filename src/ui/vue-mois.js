@@ -120,6 +120,7 @@ function htmlResume(r) {
   html += '<h2>Rémunération</h2><table class="resume">' +
     lignesRemuneration(r).map((l) => ligne(h(l.libelle), euros(l.montant))).join("") +
     ligne("Salaire brut", euros(r.remuneration.brut), "total") +
+    ligne('<span title="Brut recalculé par l\'Urssaf à partir du net déclaré : c\'est celui du bulletin Pajemploi">Salaire brut corrigé URSSAF</span>', euros(r.brutUrssaf ?? r.remuneration.brut), "fort") +
     ligne("Cotisations salariales", "− " + euros(r.cotisations.totalSalarie)) +
     ligne("Salaire net déclaré", euros(r.netDeclare), "total") +
     ligne("Indemnités d'entretien", euros(ind.entretien)) +
@@ -146,7 +147,7 @@ function htmlResume(r) {
     ligne("Frais de repas", euros(p.repas)) +
     ligne("Indemnités kilométriques", euros(p.km)) +
     (p.acompte ? ligne("Acompte", euros(p.acompte)) : "") + "</table>" +
-    '<p class="aide">Les heures sont payées au quart d\'heure ; seul le total déclaré à Pajemploi est arrondi à l\'heure supérieure. ' +
+    '<p class="aide">Les heures se comptent au quart d\'heure. Le total du mois est arrondi à l\'heure supérieure pour Pajemploi, et cet arrondi est payé. ' +
     "Le salaire net se déclare sans l'exonération : Pajemploi la calcule et l'ajoute. Estimation : " +
     euros(r.exonerationEstimee) + " d'exonération, " + euros(r.netImposableEstime) + " de net imposable.</p>";
   return html;

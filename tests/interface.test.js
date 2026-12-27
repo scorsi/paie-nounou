@@ -75,7 +75,10 @@ test("écran Mois : la saisie recalcule sans reconstruire les champs", () => {
   assert.equal(depart.value, "18:45", "en quittant le champ, l'heure est ramenée au quart d'heure");
   assert.equal(a.sauve().jours["2026-12-01"].depart, "18:45");
   assert.match(a.texte("#resume"), /Heures complémentaires \(1h45 arrondies\)\s*2/, "arrondi à l'heure pour Pajemploi seulement");
-  assert.match(a.texte("#resume"), /Heures complémentaires non prévues au contrat\s*7,84/, "payé 1,75 h");
+  assert.match(a.texte("#resume"), /Heures complémentaires non prévues au contrat\s*7,84/, "1,75 h au taux normal");
+  assert.match(a.texte("#resume"), /Arrondi à l'heure supérieure des heures déclarées à Pajemploi\s*1,12/, "le quart d'heure d'arrondi est payé");
+  assert.match(a.texte("#resume"), /Salaire brut\s*688,47/);
+  assert.match(a.texte("#resume"), /Salaire brut corrigé URSSAF\s*688,4\d/);
   assert.deepEqual(a.erreurs, []);
 });
 
@@ -155,6 +158,7 @@ test("écran Bulletin", () => {
   assert.match(bulletin, /IDCC 3239/);
   assert.match(bulletin, /88\.91A/);
   assert.match(bulletin, /679,51/);
+  assert.match(bulletin, /Salaire brut corrigé URSSAF/);
   assert.match(bulletin, /payé le 05\/01\/2027/);
   assert.match(bulletin, /Congés payés pris le 02\/12/);
   assert.match(bulletin, /5,00 %/);
@@ -208,6 +212,7 @@ test("validation d'un mois : plus rien ne peut le modifier", () => {
   assert.ok(!a.existe('[data-action="aide-cp"]') && !a.existe('[data-action="reporter-cp"]') && !a.existe('[data-action="reinitialiser"]'));
   assert.equal(a.sauve().mois["2026-12"].valide.parametres.baremes.length, 1, "seul le barème du mois est conservé");
   assert.equal(a.sauve().mois["2026-12"].valide.resultat.remuneration.brut, 67951 + 896, "le résultat est enregistré");
+  assert.ok(a.sauve().mois["2026-12"].valide.resultat.brutUrssaf > 0, "avec le brut corrigé URSSAF");
 
   // Paramètres, puis saisie dans le mois voisin : le mois validé ne bouge pas.
   a.cliquer('nav [data-vue="parametres"]');

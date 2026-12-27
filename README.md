@@ -94,7 +94,7 @@ L'outil est taillé pour un contrat précis : CDI, année complète, un enfant, 
 - **Tout se compte au quart d'heure**, sans autre arrondi : l'arrivée est ramenée au quart d'heure précédent, le départ au quart d'heure suivant. Les heures en plus sont payées au quart d'heure près.
 - **Heures complémentaires** : les heures en plus, tant que la semaine ne dépasse pas 45 h. Elles sont payées au taux normal.
 - **Heures majorées** : à partir de la 46e heure de la semaine, du lundi au dimanche, à + 10 %. Les heures payées sans accueil (férié chômé, congé, absence) et les heures déduites ne comptent pas dans les 45 h.
-- **Seul Pajemploi impose des heures entières** : le total du mois des heures complémentaires, et celui des heures majorées, sont arrondis à l'heure supérieure dans la déclaration. La paie n'est pas arrondie.
+- **Pajemploi impose des heures entières** : le total du mois des heures complémentaires, et celui des heures majorées, sont arrondis à l'heure supérieure dans la déclaration. La fraction d'heure ajoutée est payée, sur une ligne « Arrondi à l'heure supérieure », pour que le salaire déclaré corresponde aux heures déclarées. C'est le seul arrondi d'heures.
 
 Une **semaine à cheval sur deux mois** est soldée dans le mois où elle se termine, puisqu'on ne sait qu'à ce moment-là si elle dépasse 45 h. Dans le premier mois, ses heures en plus sont payées au taux normal. Dans le second, les heures majorées qui tombent sur des jours du premier mois ne donnent lieu qu'au supplément de 10 %, sur une ligne à part. Un mois ne dépend donc jamais des saisies d'un mois suivant.
 
@@ -122,18 +122,20 @@ L'outil signale, sans bloquer la saisie :
 
 ### Ce que Pajemploi calcule de son côté
 
+**Salaire brut corrigé URSSAF.** L'Urssaf ne reçoit que le salaire net. Il reconstitue le brut (net ÷ 0,7812) et calcule ses cotisations dessus. Ce brut peut différer d'un ou deux centimes du brut calculé par l'outil. Le bulletin affiche donc les deux : le « Total brut » calculé, puis le « Salaire brut corrigé URSSAF », qui sert de base aux cotisations et qu'on retrouve sur le bulletin Pajemploi.
+
 On déclare à Pajemploi un salaire net **sans** l'exonération des heures complémentaires et majorées. Pajemploi calcule ensuite l'exonération et le net imposable, avec une méthode qui lui est propre : il ne connaît pas le détail des heures et traite comme heures complémentaires tout ce qui dépasse « heures normales déclarées × salaire horaire net déclaré ».
 
 L'outil reproduit cette méthode pour estimer les deux montants. Le salaire horaire net est le taux brut converti en net et arrondi au centime, tel qu'il se déclare.
 
-- exonération = (brut − heures normales × salaire horaire net ÷ coefficient de conversion) × 11,31 % ;
+- exonération = (brut corrigé URSSAF − heures normales × salaire horaire net ÷ coefficient de conversion) × 11,31 % ;
 - net imposable = net déclaré + CSG et RDS non déductibles + indemnités d'entretien et de repas − (net déclaré − heures normales × salaire horaire net).
 
 Ces formules, et tous les taux de cotisations, sont contrôlés au centime dans les tests sur des bulletins d'exemple fictifs. Les montants estimés portent un astérisque sur le bulletin tant que les valeurs de Pajemploi n'ont pas été saisies. Avec un salaire horaire net qui ne tombe pas sur un centime rond, l'estimation peut s'écarter de quelques centimes de la formule légale.
 
 Valeurs déclarées :
 
-- **heures normales** : rémunération hors heures complémentaires et majorées ÷ taux horaire, arrondie à l'entier le plus proche (152 pour un mois complet) ;
+- **heures normales** : rémunération hors heures complémentaires et majorées ÷ taux horaire, arrondie à l'heure supérieure (152 pour un mois complet) ;
 - **heures complémentaires, heures majorées** : total du mois arrondi à l'heure supérieure ;
 - **jours d'activité** : jours mensualisés arrondis à l'entier supérieur (22), réduits au prorata des journées entières non rémunérées. Une heure déduite ne retire pas un jour.
 

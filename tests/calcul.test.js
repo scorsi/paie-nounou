@@ -182,13 +182,14 @@ test("mois avec 20 heures complémentaires et 1 heure déduite : octobre 2026", 
     x.parametres.salarie.tauxPas = 5;
   });
   const r = C.calculerMois(d, 2026, 10);
-  egal(r.totaux.complementairesMin, 1215, "20 h 15 complémentaires, payées au quart d'heure");
+  egal(r.totaux.complementairesMin, 1215, "20 h 15 complémentaires, comptées au quart d'heure");
   egal(r.totaux.majoreesMin, 0, "heures majorées");
   egal(r.totaux.theoriqueMin, 22 * 420, "heures théoriques du mois");
   egal(r.remuneration.complementaires, 9073, "20,25 h × 4,4803 €");
+  egal(r.remuneration.arrondiMin, 45, "trois quarts d'heure d'arrondi");
+  egal(r.remuneration.arrondiPajemploi, 9409 - 9073, "l'arrondi porte le total à 21 h × 4,4803 €");
   egal(r.remuneration.retenue, 441, "retenue pour 1 heure");
-  egal(r.remuneration.brut, 67951 + 9073 - 441, "brut");
-  egal(r.netDeclare, r.remuneration.brut - r.cotisations.totalSalarie, "net déclaré");
+  egal(r.remuneration.brut, 67951 + 9409 - 441, "brut");
   egal(r.pajemploi.heuresNormales, 151, "heures normales");
   egal(r.pajemploi.heuresComplementaires, 21, "Pajemploi : total du mois arrondi à l'heure supérieure");
   egal(r.pajemploi.joursActivite, 22, "jours d'activité : une heure déduite ne retire pas un jour");
@@ -306,6 +307,36 @@ test("aide congés payés : dixième contre maintien", () => {
   egal(a.maintien, 78405, "maintien : 5 semaines");
   egal(a.dixieme, 81541, "dixième");
   egal(a.complement, 3136, "complément");
+});
+
+test("salaire brut corrigé URSSAF : bulletin d'exemple reproduit de bout en bout", () => {
+  // 21 jours prévus dont un férié, 2 journées déduites, 30 h 45 d'heures en plus.
+  const d = donnees((x) => {
+    x.jours["2026-11-05"] = { statut: "absence_deduite" };
+    x.jours["2026-11-06"] = { statut: "absence_deduite" };
+    const enPlus = { "02": 150, "03": 30, "04": 90, "09": 90, "10": 75, "12": 150, "13": 135, "16": 105, "17": 90, "18": 90, "19": 105, "20": 120, "23": 105, "24": 60, "25": 90, "26": 120, "27": 120, "30": 120 };
+    Object.entries(enPlus).forEach(([jj, minutes]) => { x.jours["2026-11-" + jj] = { depart: C.heureDe(1020 + minutes) }; });
+  });
+  const r = C.calculerMois(d, 2026, 11);
+  egal(r.totaux.complementairesMin, 30 * 60 + 45, "30 h 45 complémentaires");
+  egal(r.remuneration.complementaires, 13777, "30,75 h au taux normal");
+  egal(r.remuneration.arrondiPajemploi, 112, "le quart d'heure d'arrondi est payé");
+  egal(r.remuneration.retenue, 6472, "14 h déduites sur 147 h");
+  egal(r.remuneration.brut, 75368, "brut calculé");
+  egal(r.netDeclare, 58879, "net à déclarer");
+  egal(r.brutUrssaf, 75370, "brut recalculé par l'Urssaf à partir du net");
+  egal(r.cotisations.totalSalarie, 16490, "cotisations salariales du bulletin");
+  egal(r.cotisations.totalEmployeur, 33320, "cotisations patronales du bulletin");
+  egal(r.pajemploi.heuresNormales, 138, "heures normales, arrondies à l'heure supérieure");
+  egal(r.pajemploi.heuresComplementaires, 31, "heures complémentaires déclarées");
+  egal(r.exoneration, 1532, "exonération du bulletin");
+  egal(r.netSocial, 58879 + 1532, "montant net social du bulletin");
+});
+
+test("sans heure en plus, le brut corrigé URSSAF est le brut calculé", () => {
+  const r = C.calculerMois(donnees(), 2026, 12);
+  egal(r.remuneration.arrondiPajemploi, 0, "pas d'arrondi");
+  egal(r.brutUrssaf, r.remuneration.brut, "même brut");
 });
 
 // ---------------------------------------------------------------- semaines à cheval sur deux mois
