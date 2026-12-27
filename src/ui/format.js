@@ -1,0 +1,60 @@
+// Mise en forme des valeurs pour l'affichage.
+
+import { deux } from "../calcul/index.js";
+
+export const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+export const JOURS = ["", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+export const JOURS_LONGS = ["", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+
+const ECHAPPEMENTS = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+// Échappe un texte avant de l'insérer dans du HTML.
+export function h(valeur) {
+  return String(valeur ?? "").replace(/[&<>"']/g, (c) => ECHAPPEMENTS[c]);
+}
+
+export function nombre(n, decimales = 2) {
+  return Number(n).toLocaleString("fr-FR", { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
+}
+
+// centimes → "1 234,56 €"
+export function euros(centimes) {
+  return nombre(centimes / 100) + " €";
+}
+
+// 6.9 → "6,90 %", 0.016 → "0,016 %"
+export function taux(t) {
+  return Number(t).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + " %";
+}
+
+// minutes → "7h15"
+export function duree(minutes) {
+  return Math.floor(minutes / 60) + "h" + deux(minutes % 60);
+}
+
+// minutes → nombre d'heures : "8" ou "8,25"
+export function heures(minutes) {
+  return minutes % 60 === 0 ? String(minutes / 60) : nombre(minutes / 60);
+}
+
+export function dateFr(iso) {
+  return iso ? iso.split("-").reverse().join("/") : "";
+}
+
+export function titreMois(annee, mois) {
+  const nom = MOIS[mois - 1];
+  return nom.charAt(0).toUpperCase() + nom.slice(1) + " " + annee;
+}
+
+// Regroupe des dates en périodes : "du 28/12 au 31/12". Un week-end ne coupe pas la période.
+export function periodes(dates) {
+  const groupes = [];
+  dates.slice().sort().forEach((date) => {
+    const dernier = groupes[groupes.length - 1];
+    const ecart = dernier ? (Date.parse(date) - Date.parse(dernier.fin)) / 86400000 : Infinity;
+    if (ecart <= 3) dernier.fin = date;
+    else groupes.push({ debut: date, fin: date });
+  });
+  const court = (d) => d.slice(8) + "/" + d.slice(5, 7);
+  return groupes.map((g) => (g.debut === g.fin ? "le " + court(g.debut) : "du " + court(g.debut) + " au " + court(g.fin))).join(", ");
+}

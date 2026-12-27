@@ -1,0 +1,111 @@
+/* Bases : couleurs, typographie, boutons, champs, cartes. */
+
+:root {
+  --fond: #f4f5f7;
+  --carte: #ffffff;
+  --texte: #1d2530;
+  --discret: #667085;
+  --trait: #d9dde3;
+  --accent: #1f6f8b;
+  --accent-clair: #e6f2f6;
+  --alerte: #9a5b00;
+  --alerte-fond: #fff4dd;
+  --danger: #b42318;
+  --ok: #1a7f4b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--fond);
+  color: var(--texte);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+h1, h2, h3 {
+  margin: 0;
+  line-height: 1.2;
+}
+h1 { font-size: 1.35rem; }
+h2 { font-size: 1rem; margin-bottom: 0.6rem; }
+h3 { font-size: 0.9rem; margin: 1rem 0 0.5rem; }
+h2:not(:first-child) { margin-top: 1.2rem; }
+
+p { margin: 0 0 0.6rem; }
+code { background: var(--fond); padding: 0 0.25em; border-radius: 3px; }
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--trait);
+  border-radius: 6px;
+  background: var(--carte);
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button.principal { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.danger { color: var(--danger); }
+button.lien { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }
+
+input, select, textarea {
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--trait);
+  border-radius: 5px;
+  background: #fff;
+  max-width: 100%;
+}
+input:disabled, select:disabled { background: var(--fond); color: var(--discret); }
+input[type="checkbox"] { width: 1rem; height: 1rem; }
+input.court { width: 5rem; }
+textarea { width: 100%; resize: vertical; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.carte {
+  background: var(--carte);
+  border: 1px solid var(--trait);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+.defilant { overflow-x: auto; }
+
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.centre { text-align: center; }
+.fort { font-weight: 600; }
+.discret { color: var(--discret); }
+.pousse { flex: 1; }
+
+.aide, small {
+  color: var(--discret);
+  font-size: 0.85rem;
+}
+
+.alerte {
+  background: var(--alerte-fond);
+  color: var(--alerte);
+  border-left: 4px solid var(--alerte);
+  border-radius: 4px;
+  padding: 0.5rem 0.75rem;
+}
+
+.pastille {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--alerte-fond);
+  color: var(--alerte);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.pastille.ok { background: #e3f4ea; color: var(--ok); }

@@ -1,0 +1,17 @@
+{
+  "name": "paie-nounou",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Calcul du salaire mensuel d'une assistante maternelle et bulletin de salaire, en un seul fichier HTML local.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch",
+    "pretest": "node build.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0"
+  }
+}

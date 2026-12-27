@@ -1,0 +1,80 @@
+/* Bulletin de salaire : aperçu à l'écran et mise en page A4 à l'impression. */
+
+.bulletin {
+  width: 194mm;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 8mm;
+  background: #fff;
+  border: 1px solid var(--trait);
+  color: #000;
+  font-size: 7.2pt;
+  line-height: 1.2;
+}
+
+.bulletin h1 { font-size: 13pt; text-transform: uppercase; letter-spacing: 0.04em; }
+.bulletin h2 { font-size: 8pt; text-transform: uppercase; margin: 0 0 1mm; }
+.bulletin p { margin: 0; }
+
+.b-titre { text-align: center; border: 0.3mm solid #000; padding: 1.5mm; }
+.b-convention { text-align: center; padding: 1mm 0 1.5mm; }
+
+.b-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin-bottom: 2mm; }
+.b-parties section { border: 0.2mm solid #000; padding: 1.5mm 2mm; }
+.b-parties dl { display: grid; grid-template-columns: auto 1fr; gap: 0.3mm 2mm; margin: 0; }
+.b-parties dt { color: #444; }
+.b-parties dd { margin: 0; font-weight: 600; }
+
+.bulletin table { width: 100%; border-collapse: collapse; margin-bottom: 2mm; break-inside: avoid; }
+.bulletin th, .bulletin td { border: 0.2mm solid #000; padding: 0.3mm 1mm; text-align: left; font-weight: normal; vertical-align: middle; }
+.bulletin thead th { background: #e4e4e4; font-weight: 700; text-align: center; }
+.bulletin thead tr:first-child th:first-child { text-align: left; text-transform: uppercase; }
+.bulletin tfoot th, .bulletin tfoot td { font-weight: 700; }
+.bulletin tfoot th { text-align: right; }
+.bulletin td.num { text-align: right; }
+
+.b-calendrier { table-layout: fixed; }
+.b-calendrier th { width: 33mm; font-size: 6.6pt; }
+.b-calendrier td { text-align: center; padding: 0.3mm 0; font-size: 6.4pt; }
+.b-calendrier tr.b-jours td, .b-calendrier tr.b-jours th { background: #e4e4e4; }
+.b-calendrier tr.fort td { font-weight: 700; }
+.b-calendrier td.weekend { background: #f0f0f0; }
+.b-calendrier tbody + tbody tr:first-child td, .b-calendrier tbody + tbody tr:first-child th { border-top-width: 0.5mm; }
+
+.b-synthese th { width: 36%; }
+.b-synthese td { width: 14%; text-align: right; font-weight: 700; }
+
+.b-table th:nth-child(n + 2), .b-table td:nth-child(n + 2) { width: 12%; }
+.bulletin .b-net th, .bulletin .b-net td { background: #e4e4e4; font-weight: 700; font-size: 9pt; text-align: right; }
+.b-paie th { text-align: left; }
+.b-paie td { width: 22%; }
+.b-paie tr.fort th, .b-paie tr.fort td { font-weight: 700; }
+
+/* Indemnités et net à payer côte à côte */
+/* Le bulletin tient sur deux pages : la seconde commence ici. */
+.b-deux { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; align-items: start; break-inside: avoid; break-before: page; }
+.b-deux .b-table th:nth-child(n + 2), .b-deux .b-table td:nth-child(n + 2) { width: 15%; }
+.b-deux .b-paie td { width: 22%; }
+
+.b-pied { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; break-inside: avoid; }
+.b-pied th:nth-child(n + 2), .b-pied td:nth-child(n + 2) { width: 20%; }
+.b-pied tbody th { text-align: left; }
+.b-signature { border: 0.2mm solid #000; padding: 1.5mm 2mm; margin-bottom: 2mm; display: grid; gap: 1.5mm; align-content: start; }
+
+.b-note { font-size: 6.6pt; color: #333; margin-bottom: 1.5mm !important; }
+
+@page {
+  size: A4;
+  margin: 8mm;
+}
+
+@media print {
+  body { background: #fff; }
+  .sans-impression { display: none !important; }
+  main { max-width: none; padding: 0; }
+  .bulletin { width: auto; border: 0; padding: 0; }
+  .bulletin thead th, .b-calendrier tr.b-jours td, .b-calendrier tr.b-jours th, .bulletin .b-net th, .bulletin .b-net td, .b-calendrier td.weekend {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
